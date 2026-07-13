@@ -2,7 +2,7 @@
  * This file is part of six.sicd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sicd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -296,6 +296,12 @@ struct SIX_SICD_API Segment
     int endSample;
 
     /*!
+     *  (Optional) Simple polygon that describes a portion of the segment
+     *  rectangle with vertices in clockwise order
+     */
+    std::vector<types::RowCol<double>> segmentPolygon;
+
+    /*!
      *  SICD Identifier parameter for data boundary defined by Segment
      */
     std::string identifier;
@@ -384,12 +390,18 @@ struct SIX_SICD_API AreaPlane
       */
     OrientationType orientation;
 
+    /*!
+     *  (Optional) Simple polygon bounded by image area rectangle that refines
+     *  the imaged area with vertices in clockwise order
+     */
+    std::vector<types::RowCol<double>> polygon;
+
     //! Equality operator
     bool operator==(const AreaPlane& rhs) const
     {
         return (referencePoint == rhs.referencePoint && xDirection == rhs.xDirection &&
             yDirection == rhs.yDirection && segmentList == rhs.segmentList &&
-            orientation == rhs.orientation);
+            orientation == rhs.orientation && polygon == rhs.polygon);
     }
     bool operator!=(const AreaPlane& rhs) const
     {

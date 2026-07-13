@@ -2,7 +2,7 @@
  * This file is part of cphd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2019, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * cphd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -858,6 +858,78 @@ const char* test_cphd_xml_optional_XML =
 "            </Vertex>\n"
 "        </Polygon>\n"
 "    </GeoInfo>\n"
+"    <GeoInfo name=\"ComplexExample\">\n"
+"        <Desc name=\"test\">full scope of allowable GeoInfo structures</Desc>\n"
+"        <Point>\n"
+"            <Lat>6.000000000000000E-01</Lat>\n"
+"            <Lon>4.000000000000000E-01</Lon>\n"
+"        </Point>\n"
+"        <Point>\n"
+"            <Lat>6.100000000000000E-01</Lat>\n"
+"            <Lon>4.100000000000000E-01</Lon>\n"
+"        </Point>\n"
+"        <Point>\n"
+"            <Lat>6.200000000000000E-01</Lat>\n"
+"            <Lon>4.200000000000000E-01</Lon>\n"
+"        </Point>\n"
+"        <Point>\n"
+"            <Lat>6.300000000000000E-01</Lat>\n"
+"            <Lon>4.300000000000000E-01</Lon>\n"
+"        </Point>\n"
+"        <Line size=\"3\">\n"
+"            <Endpoint index=\"1\">\n"
+"                <Lat>5.000000000000000E-02</Lat>\n"
+"                <Lon>2.000000000000000E-02</Lon>\n"
+"            </Endpoint>\n"
+"            <Endpoint index=\"2\">\n"
+"                <Lat>5.000000000000000E-02</Lat>\n"
+"                <Lon>8.000000000000000E-02</Lon>\n"
+"            </Endpoint>\n"
+"            <Endpoint index=\"3\">\n"
+"                <Lat>3.000000000000000E-02</Lat>\n"
+"                <Lon>6.000000000000000E-02</Lon>\n"
+"            </Endpoint>\n"
+"        </Line>\n"
+"        <Polygon size=\"4\">\n"
+"            <Vertex index=\"1\">\n"
+"                <Lat>1.000000000000000E00</Lat>\n"
+"                <Lon>1.000000000000000E00</Lon>\n"
+"            </Vertex>\n"
+"            <Vertex index=\"2\">\n"
+"                <Lat>1.100000000000000E00</Lat>\n"
+"                <Lon>1.000000000000000E00</Lon>\n"
+"            </Vertex>\n"
+"            <Vertex index=\"3\">\n"
+"                <Lat>1.100000000000000E00</Lat>\n"
+"                <Lon>1.100000000000000E00</Lon>\n"
+"            </Vertex>\n"
+"            <Vertex index=\"4\">\n"
+"                <Lat>1.200000000000000E00</Lat>\n"
+"                <Lon>1.200000000000000E00</Lon>\n"
+"            </Vertex>\n"
+"        </Polygon>\n"
+"        <Polygon size=\"3\">\n"
+"            <Vertex index=\"1\">\n"
+"                <Lat>1.000000000000000E00</Lat>\n"
+"                <Lon>1.000000000000000E00</Lon>\n"
+"            </Vertex>\n"
+"            <Vertex index=\"2\">\n"
+"                <Lat>1.100000000000000E00</Lat>\n"
+"                <Lon>1.000000000000000E00</Lon>\n"
+"            </Vertex>\n"
+"            <Vertex index=\"3\">\n"
+"                <Lat>1.100000000000000E00</Lat>\n"
+"                <Lon>1.100000000000000E00</Lon>\n"
+"            </Vertex>\n"
+"        </Polygon>\n"
+"        <GeoInfo name=\"nested geoinfo\">\n"
+"            <Desc name=\"ID\">ID 1</Desc>\n"
+"            <Point>\n"
+"                <Lat>6.000000000000000E-01</Lat>\n"
+"                <Lon>4.000000000000000E-01</Lon>\n"
+"            </Point>\n"
+"        </GeoInfo>\n"
+"    </GeoInfo>\n"
 "    <MatchInfo>\n"
 "        <NumMatchTypes>2</NumMatchTypes>\n"
 "        <MatchType index=\"1\">\n"
@@ -1078,43 +1150,59 @@ TEST_CASE(testOptional)
     TEST_ASSERT_EQ(productInfo.parameter[0].getName(), "Param1");
 
     std::vector<cphd::GeoInfo> geoInfo = metadata->geoInfo;
+    TEST_ASSERT_EQ(geoInfo.size(), static_cast<size_t>(3));
+
     TEST_ASSERT_EQ(geoInfo[0].name, "Airport");
     TEST_ASSERT_EQ(geoInfo[0].desc[0].getName(), "Airport ID");
     TEST_ASSERT_EQ(geoInfo[0].desc[0].str(), "51");
     TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->name, "Perimeter");
-    TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->geometryLatLon.size(), static_cast<size_t>(4));
-    TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->geometryLatLon[0].getLat(), 0.0);
-    TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->geometryLatLon[0].getLon(), 0.0);
-    TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->geometryLatLon[1].getLat(), 0.1);
-    TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->geometryLatLon[1].getLon(), 0.0);
-    TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->geometryLatLon[2].getLat(), 0.1);
-    TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->geometryLatLon[2].getLon(), 0.1);
-    TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->geometryLatLon[3].getLat(), 0.0);
-    TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->geometryLatLon[3].getLon(), 0.0);
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->point.size(), static_cast<size_t>(0));
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->line.size(), static_cast<size_t>(0));
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->polygon.size(), static_cast<size_t>(1));
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->polygon[0].size(), static_cast<size_t>(4));
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->polygon[0][0].getLat(), 0.0);
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->polygon[0][0].getLon(), 0.0);
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->polygon[0][1].getLat(), 0.1);
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->polygon[0][1].getLon(), 0.0);
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->polygon[0][2].getLat(), 0.1);
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->polygon[0][2].getLon(), 0.1);
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->polygon[0][3].getLat(), 0.0);
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[0]->polygon[0][3].getLon(), 0.0);
 
     TEST_ASSERT_EQ(geoInfo[0].geoInfos[1]->name, "Runway");
     TEST_ASSERT_EQ(geoInfo[0].geoInfos[1]->desc[0].getName(), "ID");
     TEST_ASSERT_EQ(geoInfo[0].geoInfos[1]->desc[0].str(), "04/22");
-    TEST_ASSERT_EQ(geoInfo[0].geoInfos[1]->geometryLatLon.size(), static_cast<size_t>(2));
-    TEST_ASSERT_EQ(geoInfo[0].geoInfos[1]->geometryLatLon[0].getLat(), 0.02);
-    TEST_ASSERT_EQ(geoInfo[0].geoInfos[1]->geometryLatLon[0].getLon(), 0.03);
-    TEST_ASSERT_EQ(geoInfo[0].geoInfos[1]->geometryLatLon[1].getLat(), 0.08);
-    TEST_ASSERT_EQ(geoInfo[0].geoInfos[1]->geometryLatLon[1].getLon(), 0.08);
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[1]->point.size(), static_cast<size_t>(0));
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[1]->line.size(), static_cast<size_t>(1));
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[1]->polygon.size(), static_cast<size_t>(0));
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[1]->line[0].size(), static_cast<size_t>(2));
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[1]->line[0][0].getLat(), 0.02);
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[1]->line[0][0].getLon(), 0.03);
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[1]->line[0][1].getLat(), 0.08);
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[1]->line[0][1].getLon(), 0.08);
 
     TEST_ASSERT_EQ(geoInfo[0].geoInfos[3]->name, "Control Tower");
     TEST_ASSERT_EQ(geoInfo[0].geoInfos[3]->desc[0].getName(), "ID");
     TEST_ASSERT_EQ(geoInfo[0].geoInfos[3]->desc[0].str(), "Main");
-    TEST_ASSERT_EQ(geoInfo[0].geoInfos[3]->geometryLatLon[0].getLat(), 0.6);
-    TEST_ASSERT_EQ(geoInfo[0].geoInfos[3]->geometryLatLon[0].getLon(), 0.4);
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[3]->point.size(), static_cast<size_t>(1));
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[3]->point[0].getLat(), 0.6);
+    TEST_ASSERT_EQ(geoInfo[0].geoInfos[3]->point[0].getLon(), 0.4);
 
     TEST_ASSERT_EQ(geoInfo[1].name, "Farm");
-    TEST_ASSERT_EQ(geoInfo[1].geometryLatLon.size(), static_cast<size_t>(5));
-    TEST_ASSERT_EQ(geoInfo[1].geometryLatLon[0].getLat(), 1.0);
-    TEST_ASSERT_EQ(geoInfo[1].geometryLatLon[0].getLon(), 1.0);
-    TEST_ASSERT_EQ(geoInfo[1].geometryLatLon[1].getLat(), 1.1);
-    TEST_ASSERT_EQ(geoInfo[1].geometryLatLon[1].getLon(), 1.0);
-    TEST_ASSERT_EQ(geoInfo[1].geometryLatLon[4].getLat(), 1.0);
-    TEST_ASSERT_EQ(geoInfo[1].geometryLatLon[4].getLon(), 1.0);
+    TEST_ASSERT_EQ(geoInfo[1].point.size(), static_cast<size_t>(0));
+    TEST_ASSERT_EQ(geoInfo[1].line.size(), static_cast<size_t>(0));
+    TEST_ASSERT_EQ(geoInfo[1].polygon.size(), static_cast<size_t>(1));
+    TEST_ASSERT_EQ(geoInfo[1].polygon[0].size(), static_cast<size_t>(5));
+    TEST_ASSERT_EQ(geoInfo[1].polygon[0][0].getLat(), 1.0);
+    TEST_ASSERT_EQ(geoInfo[1].polygon[0][0].getLon(), 1.0);
+    TEST_ASSERT_EQ(geoInfo[1].polygon[0][1].getLat(), 1.1);
+    TEST_ASSERT_EQ(geoInfo[1].polygon[0][1].getLon(), 1.0);
+    TEST_ASSERT_EQ(geoInfo[1].polygon[0][4].getLat(), 1.0);
+    TEST_ASSERT_EQ(geoInfo[1].polygon[0][4].getLon(), 1.0);
+
+    TEST_ASSERT_EQ(geoInfo[2].point.size(), static_cast<size_t>(4));
+    TEST_ASSERT_EQ(geoInfo[2].line.size(), static_cast<size_t>(1));
+    TEST_ASSERT_EQ(geoInfo[2].polygon.size(), static_cast<size_t>(2));
 
     const cphd::MatchInformation& matchInfo = *(metadata->matchInfo);
     TEST_ASSERT_EQ(matchInfo.types.size(), static_cast<size_t>(2));

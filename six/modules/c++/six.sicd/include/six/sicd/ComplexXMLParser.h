@@ -2,7 +2,7 @@
  * This file is part of six.sicd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sicd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -166,6 +166,10 @@ protected:
         return ("urn:SICD:" + strVersion);
     }
 
+    XMLElem createSideOfTrackType(const std::string& name,
+                                  const SideOfTrackType& value, XMLElem parent =
+                                          nullptr) const;
+
 private:
     XMLElem convertImageCreationToXML(const ImageCreation *obj,
                                       XMLElem parent = nullptr) const;
@@ -196,6 +200,7 @@ private:
                                    ImageCreation *obj) const;
     void parseImageDataFromXML(const xml::lite::Element* imageDataXML,
                                ImageData *obj) const;
+    void parseBistaticPlatformTypeFromXML(const xml::lite::Element* elem, BistaticPlatformType *obj) const;
     void parseGeoDataFromXML(const xml::lite::Element* geoDataXML, GeoData *obj) const;
     void parseGridFromXML(const xml::lite::Element* gridXML, Grid *obj) const;
     void parseTimelineFromXML(const xml::lite::Element* timelineXML, Timeline *obj) const;
@@ -225,10 +230,6 @@ private:
                                      const std::string& cornerName,
                                      const LatLonAltCorners& corners,
                                      XMLElem parent = nullptr) const;
-
-    XMLElem createSideOfTrackType(const std::string& name,
-                                  const SideOfTrackType& value, XMLElem parent =
-                                          nullptr) const;
 
 private:
     std::unique_ptr<SICommonXMLParser> mCommon;

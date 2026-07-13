@@ -2,7 +2,7 @@
  * This file is part of six.sicd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sicd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -46,7 +46,7 @@ protected:
 
 protected:
 
-    virtual XMLElem convertWeightTypeToXML(const WeightType& obj, 
+    virtual XMLElem convertWeightTypeToXML(const WeightType& obj,
                                            XMLElem parent = nullptr) const;
     virtual XMLElem convertRadarCollectionToXML(const RadarCollection *radar,
                                                 XMLElem parent) const;
@@ -54,20 +54,22 @@ protected:
                                        const RadarCollection& radarCollection,
                                        XMLElem parent = nullptr) const;
     virtual XMLElem convertImageFormationAlgoToXML(
-        const PFA* pfa, const RMA* rma, 
-        const RgAzComp* rgAzComp, 
+        const PFA* pfa, const RMA* rma,
+        const RgAzComp* rgAzComp,
         XMLElem parent = nullptr) const;
-    virtual XMLElem convertSCPCOAToXML(const SCPCOA *obj, 
+    virtual XMLElem convertBistaticPlatformTypeToXML(const BistaticPlatformType *obj,
+                                             XMLElem parent = nullptr) const;
+    virtual XMLElem convertSCPCOAToXML(const SCPCOA *obj,
                                        XMLElem parent = nullptr) const;
-    virtual XMLElem convertRMAToXML(const RMA *obj, 
+    virtual XMLElem convertRMAToXML(const RMA *obj,
                                     XMLElem parent = nullptr) const;
-    virtual XMLElem convertRMATToXML(const RMAT* obj, 
+    virtual XMLElem convertRMATToXML(const RMAT* obj,
                                      XMLElem parent = nullptr) const;
-    virtual XMLElem convertHPBWToXML(const HalfPowerBeamwidths* obj, 
+    virtual XMLElem convertHPBWToXML(const HalfPowerBeamwidths* obj,
                                      XMLElem parent = nullptr) const;
     virtual XMLElem convertAntennaParamArrayToXML(
         const std::string& name,
-        const GainAndPhasePolys* obj, 
+        const GainAndPhasePolys* obj,
         XMLElem parent = nullptr) const;
 
     virtual void parseWeightTypeFromXML(const xml::lite::Element* gridRowColXML,
@@ -82,7 +84,7 @@ protected:
     virtual void parseRMATFromXML(const xml::lite::Element* rmatElem, RMAT* obj) const;
     virtual void parseRMCRFromXML(const xml::lite::Element* rmcrElem, RMCR* obj) const;
     virtual void parseAntennaParamArrayFromXML(
-        const xml::lite::Element* antennaParamsXML, 
+        const xml::lite::Element* antennaParamsXML,
         six::sicd::AntennaParameters* obj) const;
     virtual void parseRadarCollectionFromXML(const xml::lite::Element* radarCollectionXML,
                                              RadarCollection *obj) const;

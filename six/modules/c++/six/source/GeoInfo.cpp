@@ -2,7 +2,7 @@
  * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2020, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sicd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -28,28 +28,31 @@ std::ostream& operator<< (std::ostream& os, const GeoInfo& g)
 {
     os << "GeoInfo:: \n"
         << "  Name             : " << g.name << "\n";
-    for (size_t ii = 0; ii < g.desc.size(); ++ii)
+    for (const auto& desc : g.desc)
     {
-        os << "  Description      : " << g.desc[ii].getName() << ": " << g.desc[ii] << "\n";
+        os << "  Description      : " << desc.getName() << ": " << desc << "\n";
     }
-    if (g.geometryLatLon.size() == 1)
+
+    for (const auto& point : g.point)
     {
-        os << "  Point            : " << g.geometryLatLon[0].getLat() << ", " << g.geometryLatLon[0].getLon() << "\n";
+        os << "  Point            : " << point.getLat() << ", " << point.getLon() << "\n";
     }
-    else if (g.geometryLatLon.size() == 2)
+
+    for (const auto& line : g.line)
     {
         os << "  Line             : " << "\n";
-        for (size_t ii = 0; ii < g.geometryLatLon.size(); ++ii)
+        for (const auto& endpoint : line)
         {
-            os << "  Endpoint         : " << g.geometryLatLon[ii].getLat() << ", " << g.geometryLatLon[ii].getLon() << "\n";
+            os << "  Endpoint         : " << endpoint.getLat() << ", " << endpoint.getLon() << "\n";
         }
     }
-    else if (g.geometryLatLon.size() > 2)
+
+    for (const auto& polygon : g.polygon)
     {
         os << "  Polygon          : " << "\n";
-        for (size_t ii = 0; ii < g.geometryLatLon.size(); ++ii)
+        for (const auto& vertex : polygon)
         {
-            os << "  Vertex           : " << g.geometryLatLon[ii].getLat() << ", " << g.geometryLatLon[ii].getLon() << "\n";
+            os << "  Vertex           : " << vertex.getLat() << ", " << vertex.getLon() << "\n";
         }
     }
 

@@ -2,7 +2,7 @@
  * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2015, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sicd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -62,17 +62,20 @@ struct SIX_SIX_API GeoInfo
     //! (Optional) description of geographic feature
     ParameterCollection desc;
 
-    /*!
-     *  This could be a point if one, a line if 2, or a polygon if > 2
-     *  In other words, this simultaneously represents SICD's
-     *  GeoInfo/Point, GeoInfo/Line, and GeoInfo/Polygon
-     */
-    std::vector<LatLon> geometryLatLon;
+    //!  Used to specific a single point in Lat and Lon
+    std::vector<LatLon> point;
+
+    //!  Used to specify a “linear” feature with connected line segments
+    std::vector<std::vector<LatLon>> line;
+
+    //!  Used to specify an area with a polygon
+    std::vector<std::vector<LatLon>> polygon;
 
     bool operator==(const GeoInfo& rhs) const
     {
         return (name == rhs.name && geoInfos == rhs.geoInfos &&
-            desc == rhs.desc && geometryLatLon == rhs.geometryLatLon);
+            desc == rhs.desc && point == rhs.point &&
+            line == rhs.line && polygon == rhs.polygon);
     }
     bool operator!=(const GeoInfo& rhs) const
     {

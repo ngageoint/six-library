@@ -2,7 +2,7 @@
  * This file is part of cphd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2019, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * cphd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -326,7 +326,7 @@ XMLElem CPHDXMLParser::toXML(const Data& data, XMLElem parent)
         std::string lTmpStr2 = std::to_string(data.channels[ii].pvpArrayByteOffset);
         createString("SignalArrayByteOffset", lTmpStr1, channelXML);
         createString("PVPArrayByteOffset", lTmpStr2, channelXML);
-        
+
         if(!six::Init::isUndefined(data.channels[ii].compressedSignalSize))
         {
             createInt("CompressedSignalSize", data.channels[ii].compressedSignalSize, channelXML);
@@ -981,38 +981,7 @@ XMLElem CPHDXMLParser::toXML(const ProductInfo& productInfo, XMLElem parent)
 
 XMLElem CPHDXMLParser::toXML(const GeoInfo& geoInfo, XMLElem parent)
 {
-    XMLElem geoInfoXML = newElement("GeoInfo", parent);
-
-    mCommon.addParameters("Desc", geoInfo.desc, geoInfoXML);
-
-    const size_t numLatLons = geoInfo.geometryLatLon.size();
-    if (numLatLons == 1)
-    {
-        mCommon.createLatLon("Point", geoInfo.geometryLatLon[0], geoInfoXML);
-    }
-    else if (numLatLons >= 2)
-    {
-        XMLElem linePolyXML = newElement(numLatLons == 2 ? "Line" : "Polygon",
-                                         geoInfoXML);
-        setAttribute(linePolyXML, "size", numLatLons);
-
-        for (size_t ii = 0; ii < numLatLons; ++ii)
-        {
-            XMLElem v = mCommon.createLatLon(numLatLons == 2 ? "Endpoint" : "Vertex",
-                         geoInfo.geometryLatLon[ii], linePolyXML);
-            setAttribute(v, "index", ii + 1);
-        }
-    }
-
-    if (!geoInfo.name.empty())
-        setAttribute(geoInfoXML, "name", geoInfo.name);
-
-    for (size_t ii = 0; ii < geoInfo.geoInfos.size(); ++ii)
-    {
-        toXML(*geoInfo.geoInfos[ii], geoInfoXML);
-    }
-
-    return geoInfoXML;
+    return mCommon.convertGeoInfoToXML(geoInfo, false, parent);
 }
 
 XMLElem CPHDXMLParser::toXML(const MatchInformation& matchInfo, XMLElem parent)
@@ -1222,7 +1191,7 @@ void CPHDXMLParser::fromXML(const xml::lite::Element* globalXML, Global& global)
         if (const auto f2HeightXML = getOptional(ionoXML, "F2Height"))
         {
             parseDouble(f2HeightXML, global.ionoParameters->f2Height);
-        }        
+        }
     }
 }
 
@@ -1330,31 +1299,20 @@ void CPHDXMLParser::fromXML(const xml::lite::Element* sceneCoordsXML,
                                                        "SegmentPolygon");
                 if (polygonXML)
                 {
-                    // Optional
-                    size_t polygonSize = 0;
-                    sscanf(const_cast<XMLElem>(polygonXML)->attribute("size").c_str(), "%zu", &polygonSize);
-                    scene.imageGrid->segments[ii].polygon.resize(polygonSize);
-                    std::vector<XMLElem> polyVerticesXMLVec;
-                    polygonXML->getElementsByTagName("SV", polyVerticesXMLVec);
-                    if (scene.imageGrid->segments[ii].polygon.size() != polyVerticesXMLVec.size())
+                    std::vector<XMLElem> svXML;
+                    getSortedElementList(*polygonXML, "SV", svXML);
+                    scene.imageGrid->segments[ii].polygon.clear();
+                    for (const auto& it : svXML)
                     {
-                        throw except::Exception(Ctxt(
-                                "Incorrect polygon vertices provided"));
+                        cphd::LineSample sv;
+                        parseDouble(getFirstAndOnly(it, "Line"), sv.line);
+                        parseDouble(getFirstAndOnly(it, "Sample"), sv.sample);
+                        scene.imageGrid->segments[ii].polygon.push_back(sv);
                     }
-                    if (polyVerticesXMLVec.size() < 3)
+                    if (scene.imageGrid->segments[ii].polygon.size() < 3)
                     {
                         throw except::Exception(Ctxt(
                                 "Polygon must have at least 3 vertices"));
-                    }
-                    std::vector<LineSample>& vertices =
-                            scene.imageGrid->segments[ii].polygon;
-                    vertices.resize(polyVerticesXMLVec.size());
-                    for (size_t jj = 0; jj < polyVerticesXMLVec.size(); ++jj)
-                    {
-                        size_t tempIdx;
-                        sscanf(polyVerticesXMLVec[jj]->attribute("index").c_str(), "%zu", &tempIdx);
-                        vertices[jj].setIndex(tempIdx);
-                        parseLineSample(polyVerticesXMLVec[jj], vertices[jj]);
                     }
                 }
             }
@@ -1923,45 +1881,7 @@ void CPHDXMLParser::fromXML(const xml::lite::Element* productInfoXML, ProductInf
 
 void CPHDXMLParser::fromXML(const xml::lite::Element* geoInfoXML, GeoInfo& geoInfo)
 {
-    std::vector < XMLElem > geoInfosXML;
-    geoInfoXML->getElementsByTagName("GeoInfo", geoInfosXML);
-    geoInfo.name = geoInfoXML->getAttributes().getValue("name");
-
-    //optional
-    mCommon.parseParameters(geoInfoXML, "Desc", geoInfo.desc);
-
-    XMLElem tmpElem = getOptional(geoInfoXML, "Point");
-    if (tmpElem)
-    {
-        LatLon ll;
-        mCommon.parseLatLon(tmpElem, ll);
-        geoInfo.geometryLatLon.push_back(ll);
-    }
-    else
-    {
-        std::string pointName = "Endpoint";
-        tmpElem = getOptional(geoInfoXML, "Line");
-        if (!tmpElem)
-        {
-            pointName = "Vertex";
-            tmpElem = getOptional(geoInfoXML, "Polygon");
-        }
-        if (tmpElem)
-        {
-            mCommon.parseLatLons(tmpElem, pointName, geoInfo.geometryLatLon);
-        }
-    }
-
-    //optional
-    size_t idx(geoInfo.geoInfos.size());
-    geoInfo.geoInfos.resize(idx + geoInfosXML.size());
-
-    for (auto it = geoInfosXML.begin(); it
-            != geoInfosXML.end(); ++it, ++idx)
-    {
-        geoInfo.geoInfos[idx].reset(new GeoInfo());
-        fromXML(*it, *geoInfo.geoInfos[idx]);
-    }
+    mCommon.parseGeoInfoFromXML(geoInfoXML, &geoInfo);
 }
 
 void CPHDXMLParser::fromXML(const xml::lite::Element* matchInfoXML, MatchInformation& matchInfo)
@@ -2332,7 +2252,7 @@ void CPHDXMLParser::parsePVPType(Pvp& pvp, const xml::lite::Element* paramXML) c
 }
 
 bool CPHDXMLParser::parseOptionalPVPType(const xml::lite::Element* parent, const std::string& tag, Pvp& pvp, PVPType& param) const
-{    
+{
     if (const xml::lite::Element* const element = getOptional(parent, tag))
     {
         parsePVPType(pvp, element, param);

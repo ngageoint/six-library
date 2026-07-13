@@ -1,3 +1,24 @@
+/* =========================================================================
+ * This file is part of six.sicd-c++
+ * =========================================================================
+ *
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
+ *
+ * six.sicd-c++ is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this program; If not,
+ * see <http://www.gnu.org/licenses/>.
+ *
+ */
 #include <math/Utilities.h>
 #include <six/sicd/AreaPlaneUtility.h>
 #include <six/sicd/Utilities.h>
@@ -142,12 +163,26 @@ TEST_CASE(testRotatePlane)
 
     plane.referencePoint.rowCol = six::RowColDouble(1, 2);
 
+    plane.polygon.push_back({ 2, 0 });
+    plane.polygon.push_back({ 0, 4 });
+    plane.polygon.push_back({ 1, 9 });
+    plane.polygon.push_back({ 17, 9 });
+    plane.polygon.push_back({ 19, 8 });
+    plane.polygon.push_back({ 19, 5 });
+    plane.polygon.push_back({ 17, 0 });
+
     plane.segmentList.resize(1);
     plane.segmentList[0].reset(new six::sicd::Segment());
     plane.segmentList[0]->startLine = 1;
     plane.segmentList[0]->startSample = 0;
     plane.segmentList[0]->endLine = 4;
     plane.segmentList[0]->endSample = 8;
+
+    plane.segmentList[0]->segmentPolygon.push_back({ 2, 0 });
+    plane.segmentList[0]->segmentPolygon.push_back({ 1, 4 });
+    plane.segmentList[0]->segmentPolygon.push_back({ 1, 8 });
+    plane.segmentList[0]->segmentPolygon.push_back({ 4, 8 });
+    plane.segmentList[0]->segmentPolygon.push_back({ 4, 0 });
 
     const size_t originalNumLines = plane.segmentList[0]->getNumLines();
     const size_t originalNumSamples = plane.segmentList[0]->getNumSamples();
@@ -172,6 +207,13 @@ TEST_CASE(testRotatePlane)
     TEST_ASSERT_EQ(plane.xDirection->spacing, 5);
     TEST_ASSERT_EQ(plane.yDirection->spacing, 7);
 
+    TEST_ASSERT_EQ(plane.polygon[0].row, 10);
+    TEST_ASSERT_EQ(plane.polygon[0].col, 2);
+    TEST_ASSERT_EQ(plane.polygon[1].row, 6);
+    TEST_ASSERT_EQ(plane.polygon[1].col, 0);
+    TEST_ASSERT_EQ(plane.polygon[6].row, 10);
+    TEST_ASSERT_EQ(plane.polygon[6].col, 17);
+
     TEST_ASSERT_EQ(plane.segmentList[0]->startLine, 1);
     TEST_ASSERT_EQ(plane.segmentList[0]->startSample, 1);
     TEST_ASSERT_EQ(plane.segmentList[0]->endLine, 9);
@@ -180,6 +222,12 @@ TEST_CASE(testRotatePlane)
     TEST_ASSERT_EQ(originalNumLines, plane.segmentList[0]->getNumSamples());
     TEST_ASSERT_EQ(originalNumSamples, plane.segmentList[0]->getNumLines());
 
+    TEST_ASSERT_EQ(plane.segmentList[0]->segmentPolygon[0].row, 10);
+    TEST_ASSERT_EQ(plane.segmentList[0]->segmentPolygon[0].col, 2);
+    TEST_ASSERT_EQ(plane.segmentList[0]->segmentPolygon[1].row, 6);
+    TEST_ASSERT_EQ(plane.segmentList[0]->segmentPolygon[1].col, 1);
+    TEST_ASSERT_EQ(plane.segmentList[0]->segmentPolygon[4].row, 10);
+    TEST_ASSERT_EQ(plane.segmentList[0]->segmentPolygon[4].col, 4);
 }
 
 

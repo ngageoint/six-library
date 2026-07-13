@@ -2,7 +2,7 @@
  * This file is part of six.sicd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sicd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -388,11 +388,6 @@ XMLElem ComplexXMLParser::convertGridToXML(
     return gridXML;
 }
 
-static void set_attribute(xml::lite::Element& elem, const std::string& name, size_t value)
-{
-    elem.attribute(name) = std::to_string(value);
-}
-
 XMLElem ComplexXMLParser::convertTimelineToXML(
     const Timeline *timeline, XMLElem parent) const
 {
@@ -405,13 +400,13 @@ XMLElem ComplexXMLParser::convertTimelineToXML(
     {
         XMLElem ippXML = newElement("IPP", timelineXML);
         const auto setSize = timeline->interPulsePeriod->sets.size();
-        set_attribute(*ippXML, "size", setSize);
+        setAttribute(*ippXML, "size", setSize);
 
         for (size_t i = 0; i < setSize; ++i)
         {
             const TimelineSet& timelineSet = timeline->interPulsePeriod->sets[i];
             XMLElem setXML = newElement("Set", ippXML);
-            set_attribute(*setXML, "index", i + 1);
+            setAttribute(*setXML, "index", i + 1);
 
             createDouble("TStart", timelineSet.tStart, setXML);
             createDouble("TEnd", timelineSet.tEnd, setXML);
@@ -601,12 +596,40 @@ XMLElem ComplexXMLParser::createArea(const RadarCollection* radar,
                     createInt("EndLine", segment->endLine, segXML);
                     createInt("EndSample", segment->endSample, segXML);
                     createString("Identifier", segment->identifier, segXML);
+
+                    if (!segment->segmentPolygon.empty())
+                    {
+                        XMLElem segPolyXML = newElement("SegmentPolygon", segXML);
+                        setAttribute(segPolyXML, "size", segment->segmentPolygon.size());
+                        for (size_t jj = 0; jj < segment->segmentPolygon.size(); ++jj)
+                        {
+                            XMLElem svXML = newElement("SV", segPolyXML);
+                            setAttribute(svXML, "index", jj + 1);
+
+                            createInt("Line", segment->segmentPolygon[jj].row, svXML);
+                            createInt("Sample", segment->segmentPolygon[jj].col, svXML);
+                        }
+                    }
                 }
             }
 
             if (!Init::isUndefined(plane->orientation))
             {
                 createString("Orientation", plane->orientation, planeXML);
+            }
+
+            if (!plane->polygon.empty())
+            {
+                XMLElem polygonXML = newElement("Polygon", planeXML);
+                setAttribute(polygonXML, "size", plane->polygon.size());
+                for (size_t ii = 0; ii < plane->polygon.size(); ++ii)
+                {
+                    XMLElem vertexXML = newElement("Vertex", polygonXML);
+                    setAttribute(vertexXML, "index", ii + 1);
+
+                    createInt("Line", plane->polygon[ii].row, vertexXML);
+                    createInt("Sample", plane->polygon[ii].col, vertexXML);
+                }
             }
         }
 
@@ -822,11 +845,9 @@ XMLElem ComplexXMLParser::convertRcvChanProcToXML(
                          rcvChanProc->prfScaleFactor,
                          rcvChanXML);
 
-        for (std::vector<int>::const_iterator it =
-                rcvChanProc->channelIndex.begin();
-             it != rcvChanProc->channelIndex.end(); ++it)
+        for (const auto& it : rcvChanProc->channelIndex)
         {
-            createInt("ChanIndex", *it, rcvChanXML);
+            createInt("ChanIndex", it, rcvChanXML);
         }
         return rcvChanXML;
     }
@@ -933,11 +954,9 @@ void ComplexXMLParser::parseImageDataFromXML(
         imageData->amplitudeTable.reset(new AmplitudeTable());
 
         AmplitudeTable& ampTable = *imageData->amplitudeTable;
-        for (std::vector<XMLElem>::const_iterator it = ampsXML.begin(); it
-                != ampsXML.end(); ++it)
+        for (const auto& it : ampsXML)
         {
-            XMLElem ampXML = *it;
-            xml::lite::Attributes atts = ampXML->getAttributes();
+            xml::lite::Attributes atts = it->getAttributes();
             if (atts.contains("index"))
             {
                 int index = str::toType<int>(atts.getValue("index"));
@@ -949,7 +968,7 @@ void ComplexXMLParser::parseImageDataFromXML(
                 }
                 else
                 {
-                    parseDouble(*it, *reinterpret_cast<double*>(ampTable[static_cast<size_t>(index)]));
+                    parseDouble(it, *reinterpret_cast<double*>(ampTable[static_cast<size_t>(index)]));
                 }
             }
             else
@@ -1051,12 +1070,11 @@ void ComplexXMLParser::parseGridFromXML(const xml::lite::Element* gridXML, Grid 
         //optional
         //TODO make sure there is at least one and not more than 512 wgts
         std::vector < XMLElem > weightsXML;
-        weightFuncXML->getElementsByTagName("Wgt", weightsXML);
-        for (std::vector<XMLElem>::const_iterator it = weightsXML.begin(); it
-                != weightsXML.end(); ++it)
+        getSortedElementList(*weightFuncXML, "Wgt", weightsXML);
+        for (const auto& it : weightsXML)
         {
             double value;
-            parseDouble(*it, value);
+            parseDouble(it, value);
             grid->row->weights.push_back(value);
         }
     }
@@ -1090,12 +1108,11 @@ void ComplexXMLParser::parseGridFromXML(const xml::lite::Element* gridXML, Grid 
 
         //TODO make sure there is at least one and not more than 512 wgts
         std::vector < XMLElem > weightsXML;
-        weightFuncXML->getElementsByTagName("Wgt", weightsXML);
-        for (std::vector<XMLElem>::const_iterator it = weightsXML.begin(); it
-                != weightsXML.end(); ++it)
+        getSortedElementList(*weightFuncXML, "Wgt", weightsXML);
+        for (const auto& it : weightsXML)
         {
             double value;
-            parseDouble(*it, value);
+            parseDouble(it, value);
             grid->col->weights.push_back(value);
         }
     }
@@ -1114,23 +1131,21 @@ void ComplexXMLParser::parseTimelineFromXML(
     if (ippXML)
     {
         timeline->interPulsePeriod.reset(new InterPulsePeriod());
-        //TODO make sure there is at least one
         std::vector < XMLElem > setsXML;
-        ippXML->getElementsByTagName("Set", setsXML);
-        for (std::vector<XMLElem>::const_iterator it = setsXML.begin(); it
-                != setsXML.end(); ++it)
+        getSortedElementList(*ippXML, "Set", setsXML);
+        for (const auto& it : setsXML)
         {
             // Use the first set that is already available.
             timeline->interPulsePeriod->sets.resize(
                     timeline->interPulsePeriod->sets.size() + 1);
             TimelineSet& ts(timeline->interPulsePeriod->sets.back());
 
-            parseDouble(getFirstAndOnly(*it, "TStart"), ts.tStart);
-            parseDouble(getFirstAndOnly(*it, "TEnd"), ts.tEnd);
-            parseInt(getFirstAndOnly(*it, "IPPStart"),
+            parseDouble(getFirstAndOnly(it, "TStart"), ts.tStart);
+            parseDouble(getFirstAndOnly(it, "TEnd"), ts.tEnd);
+            parseInt(getFirstAndOnly(it, "IPPStart"),
                      ts.interPulsePeriodStart);
-            parseInt(getFirstAndOnly(*it, "IPPEnd"), ts.interPulsePeriodEnd);
-            common().parsePoly1D(getFirstAndOnly(*it, "IPPPoly"),
+            parseInt(getFirstAndOnly(it, "IPPEnd"), ts.interPulsePeriodEnd);
+            common().parsePoly1D(getFirstAndOnly(it, "IPPPoly"),
                         ts.interPulsePeriodPoly);
         }
 
@@ -1173,11 +1188,10 @@ void ComplexXMLParser::parsePositionFromXML(
         //TODO make sure there is at least one
         std::vector < XMLElem > polysXML;
         tmpElem->getElementsByTagName("RcvAPCPoly", polysXML);
-        for (std::vector<XMLElem>::const_iterator it = polysXML.begin(); it
-                != polysXML.end(); ++it)
+        for (const auto& it : polysXML)
         {
             PolyXYZ p;
-            common().parsePolyXYZ(*it, p);
+            common().parsePolyXYZ(it, p);
             position->rcvAPC->rcvAPCPolys.push_back(p);
         }
     }
@@ -1220,8 +1234,7 @@ void ComplexXMLParser::parseImageFormationFromXML(
     //TODO make sure there is at least one
     std::vector < XMLElem > chansXML;
     tmpElem->getElementsByTagName("ChanIndex", chansXML);
-    for (std::vector<XMLElem>::const_iterator it = chansXML.begin(); it
-            != chansXML.end(); ++it)
+    for (const auto& it : chansXML)
     {
         int value;
         parseInt(*it, value);
@@ -1329,6 +1342,21 @@ void ComplexXMLParser::parseImageFormationFromXML(
     }
 }
 
+void ComplexXMLParser::parseBistaticPlatformTypeFromXML(const xml::lite::Element* elem, BistaticPlatformType *obj) const
+{
+    parseDouble(getFirstAndOnly(elem, "Time"), obj->time);
+    common().parseVector3D(getFirstAndOnly(elem, "Pos"), obj->pos);
+    common().parseVector3D(getFirstAndOnly(elem, "Vel"), obj->vel);
+    common().parseVector3D(getFirstAndOnly(elem, "Acc"), obj->acc);
+    parseSideOfTrackType(getFirstAndOnly(elem, "SideOfTrack"), obj->sideOfTrack);
+    parseDouble(getFirstAndOnly(elem, "SlantRange"), obj->slantRange);
+    parseDouble(getFirstAndOnly(elem, "GroundRange"), obj->groundRange);
+    parseDouble(getFirstAndOnly(elem, "DopplerConeAng"), obj->dopplerConeAngle);
+    parseDouble(getFirstAndOnly(elem, "GrazeAng"), obj->grazeAngle);
+    parseDouble(getFirstAndOnly(elem, "IncidenceAng"), obj->incidenceAngle);
+    parseDouble(getFirstAndOnly(elem, "AzimAng"), obj->azimAng);
+}
+
 void ComplexXMLParser::parseSCPCOAFromXML(
     const xml::lite::Element* scpcoaXML,
     SCPCOA *scpcoa) const
@@ -1350,6 +1378,21 @@ void ComplexXMLParser::parseSCPCOAFromXML(
                 scpcoa->incidenceAngle);
     parseDouble(getFirstAndOnly(scpcoaXML, "TwistAng"), scpcoa->twistAngle);
     parseDouble(getFirstAndOnly(scpcoaXML, "SlopeAng"), scpcoa->slopeAngle);
+
+    XMLElem optElem = getOptional(scpcoaXML, "Bistatic");
+    if (optElem)
+    {
+        //optional
+        BistaticSCPCOA bistatic;
+
+        parseDouble(getFirstAndOnly(optElem, "BistaticAng"), bistatic.bistaticAng);
+        parseDouble(getFirstAndOnly(optElem, "BistaticAngRate"), bistatic.bistaticAngRate);
+
+        parseBistaticPlatformTypeFromXML(getFirstAndOnly(optElem, "TxPlatform"), &bistatic.txPlatform);
+        parseBistaticPlatformTypeFromXML(getFirstAndOnly(optElem, "RcvPlatform"), &bistatic.rcvPlatform);
+
+        scpcoa->bistatic = bistatic;
+    }
 }
 
 void ComplexXMLParser::parseAntennaParametersFromXML(
@@ -1538,26 +1581,25 @@ void ComplexXMLParser::parseWaveformFromXML(
     std::vector<mem::ScopedCloneablePtr<WaveformParameters> >& waveform) const
 {
     std::vector<XMLElem> wfParamsXML;
-    waveformXML->getElementsByTagName("WFParameters", wfParamsXML);
+    getSortedElementList(*waveformXML, "WFParameters", wfParamsXML);
     if (wfParamsXML.empty())
     {
         throw except::Exception(Ctxt(
                 "Expected at least one WFParameters element"));
     }
 
-    for (std::vector<XMLElem>::const_iterator it = wfParamsXML.begin(); it
-            != wfParamsXML.end(); ++it)
+    for (const auto& it : wfParamsXML)
     {
         waveform.resize(waveform.size() + 1);
         waveform.back().reset(new WaveformParameters());
         WaveformParameters* const wfParams = waveform.back().get();
 
-        parseOptionalDouble(*it, "TxPulseLength", wfParams->txPulseLength);
-        parseOptionalDouble(*it, "TxRFBandwidth", wfParams->txRFBandwidth);
-        parseOptionalDouble(*it, "TxFreqStart", wfParams->txFrequencyStart);
-        parseOptionalDouble(*it, "TxFMRate", wfParams->txFMRate);
+        parseOptionalDouble(it, "TxPulseLength", wfParams->txPulseLength);
+        parseOptionalDouble(it, "TxRFBandwidth", wfParams->txRFBandwidth);
+        parseOptionalDouble(it, "TxFreqStart", wfParams->txFrequencyStart);
+        parseOptionalDouble(it, "TxFMRate", wfParams->txFMRate);
 
-        XMLElem optElem = getOptional(*it, "RcvDemodType");
+        XMLElem optElem = getOptional(it, "RcvDemodType");
         if (optElem)
         {
             //optional
@@ -1565,11 +1607,11 @@ void ComplexXMLParser::parseWaveformFromXML(
                     = six::toType<DemodType>(optElem->getCharacterData());
         }
 
-        parseOptionalDouble(*it, "RcvWindowLength", wfParams->rcvWindowLength);
-        parseOptionalDouble(*it, "ADCSampleRate", wfParams->adcSampleRate);
-        parseOptionalDouble(*it, "RcvIFBandwidth", wfParams->rcvIFBandwidth);
-        parseOptionalDouble(*it, "RcvFreqStart", wfParams->rcvFrequencyStart);
-        parseOptionalDouble(*it, "RcvFMRate", wfParams->rcvFMRate);
+        parseOptionalDouble(it, "RcvWindowLength", wfParams->rcvWindowLength);
+        parseOptionalDouble(it, "ADCSampleRate", wfParams->adcSampleRate);
+        parseOptionalDouble(it, "RcvIFBandwidth", wfParams->rcvIFBandwidth);
+        parseOptionalDouble(it, "RcvFreqStart", wfParams->rcvFrequencyStart);
+        parseOptionalDouble(it, "RcvFMRate", wfParams->rcvFMRate);
     }
 }
 
@@ -1639,15 +1681,14 @@ void ComplexXMLParser::parseAreaFromXML(
         if (segmentListXML != nullptr)
         {
             std::vector<XMLElem> segmentsXML;
-            segmentListXML->getElementsByTagName("Segment", segmentsXML);
+            getSortedElementList(*segmentListXML, "Segment", segmentsXML);
             if (segmentsXML.empty())
             {
                 throw except::Exception(Ctxt(
                         "Expected at least one Segment element"));
             }
 
-            for (std::vector<XMLElem>::const_iterator it =
-                    segmentsXML.begin(); it != segmentsXML.end(); ++it)
+            for (const auto& it : segmentsXML)
             {
                 area->plane->segmentList.resize(
                     area->plane->segmentList.size() + 1);
@@ -1656,13 +1697,27 @@ void ComplexXMLParser::parseAreaFromXML(
                 Segment* const seg =
                     area->plane->segmentList.back().get();
 
-                parseInt(getFirstAndOnly(*it, "StartLine"), seg->startLine);
-                parseInt(getFirstAndOnly(*it, "StartSample"),
+                parseInt(getFirstAndOnly(it, "StartLine"), seg->startLine);
+                parseInt(getFirstAndOnly(it, "StartSample"),
                          seg->startSample);
-                parseInt(getFirstAndOnly(*it, "EndLine"), seg->endLine);
-                parseInt(getFirstAndOnly(*it, "EndSample"), seg->endSample);
-                parseString(getFirstAndOnly(*it, "Identifier"),
+                parseInt(getFirstAndOnly(it, "EndLine"), seg->endLine);
+                parseInt(getFirstAndOnly(it, "EndSample"), seg->endSample);
+                parseString(getFirstAndOnly(it, "Identifier"),
                             seg->identifier);
+
+                XMLElem segmentPolygonXML = getOptional(it, "SegmentPolygon");
+                if (segmentPolygonXML)
+                {
+                    std::vector<XMLElem> svXML;
+                    getSortedElementList(*segmentPolygonXML, "SV", svXML);
+                    for (const auto& it2 : svXML)
+                    {
+                        types::RowCol<double> sv;
+                        parseDouble(getFirstAndOnly(it2, "Line"), sv.row);
+                        parseDouble(getFirstAndOnly(it2, "Sample"), sv.col);
+                        seg->segmentPolygon.push_back(sv);
+                    }
+                }
             }
         }
 
@@ -1676,6 +1731,20 @@ void ComplexXMLParser::parseAreaFromXML(
         {
             throw except::Exception(Ctxt("Orientation element required"));
         }
+
+        XMLElem polygonXML = getOptional(planeXML, "Polygon");
+        if (polygonXML)
+        {
+            std::vector<XMLElem> svXML;
+            getSortedElementList(*polygonXML, "Vertex", svXML);
+            for (const auto& it : svXML)
+            {
+                types::RowCol<double> vertex;
+                parseDouble(getFirstAndOnly(it, "Line"), vertex.row);
+                parseDouble(getFirstAndOnly(it, "Sample"), vertex.col);
+                area->plane->polygon.push_back(vertex);
+            }
+        }
     }
 }
 
@@ -1684,23 +1753,22 @@ void ComplexXMLParser::parseTxSequenceFromXML(
         std::vector<mem::ScopedCloneablePtr<TxStep> >& steps) const
 {
     std::vector<XMLElem> txStepsXML;
-    txSequenceXML->getElementsByTagName("TxStep", txStepsXML);
+    getSortedElementList(*txSequenceXML, "TxStep", txStepsXML);
     if (txStepsXML.empty())
     {
         throw except::Exception(Ctxt(
                 "Expected at least one TxStep element"));
     }
 
-    for (std::vector<XMLElem>::const_iterator it = txStepsXML.begin(); it
-            != txStepsXML.end(); ++it)
+    for (const auto& it : txStepsXML)
     {
         steps.resize(steps.size() + 1);
         mem::ScopedCloneablePtr<TxStep>& step(steps.back());
         step.reset(new TxStep());
 
-        parseOptionalInt(*it, "WFIndex", step->waveformIndex);
+        parseOptionalInt(it, "WFIndex", step->waveformIndex);
 
-        XMLElem optElem = getOptional(*it, "TxPolarization");
+        XMLElem optElem = getOptional(it, "TxPolarization");
         if (optElem)
         {
             //optional

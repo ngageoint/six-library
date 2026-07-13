@@ -2,7 +2,7 @@
  * This file is part of six.sicd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sicd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -33,6 +33,7 @@ const char SCPCOA::SCPCOA_INCONSISTENT_STR[] =
         "SCPCOA fields not consistent with other SICD metadata.";
 const double SCPCOA::SCPCOA_TOL = 1e-2;
 
+
 SCPCOA::SCPCOA() :
     scpTime(Init::undefined<double>()),
     arpPos(Init::undefined<Vector3>()),
@@ -47,26 +48,28 @@ SCPCOA::SCPCOA() :
     twistAngle(Init::undefined<double>()),
     slopeAngle(Init::undefined<double>()),
     azimAngle(Init::undefined<double>()),
-    layoverAngle(Init::undefined<double>())
+    layoverAngle(Init::undefined<double>()),
+    bistatic(std::optional<BistaticSCPCOA>{})
 {
 }
 
 bool SCPCOA::operator==(const SCPCOA& rhs) const
 {
     return (scpTime == rhs.scpTime &&
-        arpPos == rhs.arpPos &&
-        arpVel == rhs.arpVel &&
-        arpAcc == rhs.arpAcc &&
-        sideOfTrack == rhs.sideOfTrack &&
-        slantRange == rhs.slantRange &&
-        groundRange == rhs.groundRange &&
-        dopplerConeAngle == rhs.dopplerConeAngle &&
-        grazeAngle == rhs.grazeAngle &&
-        incidenceAngle == rhs.incidenceAngle &&
-        twistAngle == rhs.twistAngle &&
-        slopeAngle == rhs.slopeAngle &&
-        azimAngle == rhs.azimAngle &&
-        layoverAngle == rhs.layoverAngle);
+            arpPos == rhs.arpPos &&
+            arpVel == rhs.arpVel &&
+            arpAcc == rhs.arpAcc &&
+            sideOfTrack == rhs.sideOfTrack &&
+            slantRange == rhs.slantRange &&
+            groundRange == rhs.groundRange &&
+            dopplerConeAngle == rhs.dopplerConeAngle &&
+            grazeAngle == rhs.grazeAngle &&
+            incidenceAngle == rhs.incidenceAngle &&
+            twistAngle == rhs.twistAngle &&
+            slopeAngle == rhs.slopeAngle &&
+            azimAngle == rhs.azimAngle &&
+            layoverAngle == rhs.layoverAngle &&
+            bistatic == rhs.bistatic);
 }
 
 double SCPCOA::derivedSCPTime(const Grid& grid) const
@@ -267,6 +270,9 @@ bool SCPCOA::validate(const GeoData& geoData,
             "azimAngle", log) && valid;
     valid = compareFields(layoverAngle, geometry.getETPLayoverAngle(),
             "layoverAngle", log) && valid;
+
+    // TODO: additional validations for optional bistatic block fields
+
     return valid;
 }
 

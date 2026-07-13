@@ -2,7 +2,7 @@
  * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -113,6 +113,46 @@ struct SIX_SIX_API PosVelError
 };
 
 /*!
+ *  \struct BistaticPosVelError
+ *  \brief SICD PosVelErr for bistatic images
+ */
+struct SIX_SIX_API BistaticPosVelError
+{
+    /*!
+     *  Coordinate frame used for TxAPC P,V error statistics. For an RIC frame,
+     *  RIC to ECEF defined at SCP COA time.
+     */
+    FrameType txFrame;
+
+    //!  TxAPC position & velocity error covariance matrix
+    math::linear::MatrixMxN<6,6> txPVCov;
+
+    /*!
+     *  Coordinate frame used for RcvAPC P,V errors statistics. For an RIC
+     *  frame, RIC to ECEF defined at SCP COA time.
+     */
+    FrameType rcvFrame;
+
+    //!  RcvAPC position & velocity error covariance matrix
+    math::linear::MatrixMxN<6,6> rcvPVCov;
+
+    //!  Tx PV error/ Rcv PV error cross covariance matrix
+    math::linear::MatrixMxN<6,6> txRcvPVXCov;
+
+    //! Equality operators
+    bool operator==(const BistaticPosVelError& rhs) const
+    {
+        return (txFrame == rhs.txFrame && txPVCov == rhs.txPVCov &&
+                rcvFrame == rhs.rcvFrame && rcvPVCov == rhs.rcvPVCov &&
+                txRcvPVXCov == rhs.txRcvPVXCov);
+    }
+    bool operator!=(const BistaticPosVelError& rhs) const
+    {
+        return !(*this == rhs);
+    }
+};
+
+/*!
  *  \struct RadarSensor
  *  \brief (Optional) RadarSensor parameter
  *
@@ -122,7 +162,7 @@ struct SIX_SIX_API PosVelError
 struct SIX_SIX_API RadarSensor
 {
     /*!
-     *  Range bias error standard deviation. 
+     *  Range bias error standard deviation.
      *  Range bias at zero range
      */
     double rangeBias = 0.0; // From Bill: "... all of those values can be safely set to 0."
@@ -154,6 +194,62 @@ struct SIX_SIX_API RadarSensor
             transmitFreqSF == rhs.transmitFreqSF && rangeBiasDecorr == rhs.rangeBiasDecorr);
     }
     bool operator!=(const RadarSensor& rhs) const
+    {
+        return !(*this == rhs);
+    }
+};
+
+/*!
+ *  \struct TxRcvTimeFreqDecorr
+ *  \brief (Optional) Decorrelation parameters for bistatic images
+ */
+struct SIX_SIX_API TxRcvTimeFreqDecorr
+{
+    //!  Transmit time error (\Delta tx(t)) decorrelation parameters
+    DecorrType txTimeDecorr;
+
+    //!  Transmit clock frequency error SF (f_Clk_X_SF) decorrelation parameters
+    DecorrType txClockFreqDecorr;
+
+    //!  Receive time error (\Delta tr(t)) decorrelation parameters
+    DecorrType rcvTimeDecorr;
+
+    //!  Receive clock frequency error SF (f_Clk_R_SF) decorrelation parameters
+    DecorrType rcvClockFreqDecorr;
+
+    //! Equality operator
+    bool operator==(const TxRcvTimeFreqDecorr& rhs) const
+    {
+        return (txTimeDecorr == rhs.txTimeDecorr &&
+                txClockFreqDecorr == rhs.txClockFreqDecorr &&
+                rcvTimeDecorr == rhs.rcvTimeDecorr &&
+                rcvClockFreqDecorr == rhs.rcvClockFreqDecorr);
+    }
+    bool operator!=(const TxRcvTimeFreqDecorr& rhs) const
+    {
+        return !(*this == rhs);
+    }
+};
+
+/*!
+ *  \struct BistaticRadarSensor
+ *  \brief (Optional) RadarSensor for bistatic images
+ */
+struct SIX_SIX_API BistaticRadarSensor
+{
+    //!  Transmit & receive timing error covariance matrix
+    math::linear::MatrixMxN<4,4> txRcvTimeFreq;
+
+    //! Optional
+    mem::ScopedCopyablePtr<TxRcvTimeFreqDecorr> txRcvTimeFreqDecorr;
+
+    //! Equality operator
+    bool operator==(const BistaticRadarSensor& rhs) const
+    {
+        return (txRcvTimeFreq == rhs.txRcvTimeFreq &&
+                txRcvTimeFreqDecorr == rhs.txRcvTimeFreqDecorr);
+    }
+    bool operator!=(const BistaticRadarSensor& rhs) const
     {
         return !(*this == rhs);
     }
@@ -229,7 +325,7 @@ struct SIX_SIX_API IonoError
      *
      */
     double ionoRgRgRateCC = 0.0; // From Bill: "... all of those values can be safely set to 0."
-    
+
     /*!
      *  Ionosphere range error decorrelation ratio
      */
@@ -251,10 +347,39 @@ struct SIX_SIX_API IonoError
 };
 
 /*!
+ *  \struct AtmosphericError
+ *  \brief (Optional) Atmospheric delay compensation error statistics
+ */
+struct SIX_SIX_API AtmosphericError
+{
+    //!  Atmospheric delay error on transmit standard deviation
+    double txSCP;
+
+    //!  Atmospheric delay error on receive standard deviation
+    double rcvSCP;
+
+    /*!
+     *  Transmit atmospheric delay error / Receive atmospheric delay error
+     *  correlation coefficient
+     */
+    double txRcvCC;
+
+    bool operator==(const AtmosphericError& rhs) const
+    {
+        return (txSCP == rhs.txSCP && rcvSCP == rhs.rcvSCP &&
+            txRcvCC == rhs.txRcvCC);
+    }
+    bool operator!=(const AtmosphericError& rhs) const
+    {
+        return !(*this == rhs);
+    }
+};
+
+/*!
  *  \struct Unmodeled
- *  \brief (Optional) Unmodeled error statistics 
+ *  \brief (Optional) Unmodeled error statistics
  *
- *  Contains Unmodeled error statistics 
+ *  Contains Unmodeled error statistics
  */
 struct SIX_SIX_API Unmodeled final
 {
@@ -332,6 +457,32 @@ struct SIX_SIX_API Components
 };
 
 /*!
+ *  \struct BistaticComponents
+ *  \brief (Optional) SICD bistatic error components
+ *
+ *  (Optional) Error statistics by components for bistatic images.
+ */
+struct SIX_SIX_API BistaticComponents
+{
+    BistaticComponents() = default;
+
+    BistaticPosVelError posVelError;
+    BistaticRadarSensor radarSensor;
+    AtmosphericError atmosphericError;
+
+    //! Equality operator
+    bool operator==(const BistaticComponents& rhs) const
+    {
+        return (posVelError == rhs.posVelError && radarSensor == rhs.radarSensor &&
+            atmosphericError == rhs.atmosphericError);
+    }
+    bool operator!=(const BistaticComponents& rhs) const
+    {
+        return !(*this == rhs);
+    }
+};
+
+/*!
  *  \struct CompositeSCP
  *  \brief SICD/SIDD CompositeSCP representation
  *
@@ -387,6 +538,159 @@ struct SIX_SIX_API CompositeSCP
 };
 
 /*!
+ *  \struct BistaticCompositeSCP
+ *  \brief SICD BistaticCompositeSCP representation
+ */
+struct SIX_SIX_API BistaticCompositeSCP
+{
+    //! Average range error (\Delta R_Avg) standard deviation (m)
+    double rAvg = 0.0;
+
+    //! Average range rate error (\Delta Rdot_Avg) standard deviation (m/s)
+    double rdotAvg = 0.0;
+
+    //! Average range error and average range rate error correlation coefficient
+    double rAvgRdotAvg = 0.0;
+
+    //! Equality operators
+    bool operator==(const BistaticCompositeSCP& rhs) const
+    {
+        return (rAvg == rhs.rAvg &&
+                rdotAvg == rhs.rdotAvg &&
+                rAvgRdotAvg == rhs.rAvgRdotAvg);
+    }
+    bool operator!=(const BistaticCompositeSCP& rhs) const
+    {
+        return !(*this == rhs);
+    }
+};
+
+/*!
+ *  \struct AdjustableParameterOffsets
+ *  \param SICD AdjustableParameterOffsets block
+ *
+ *  Adjustable Parameter Offsets that may be included for a MONOSTATIC image.
+ *  See SICD Vol 3 Image Projections DD.
+ */
+struct SIX_SIX_API AdjustableParameterOffsets
+{
+    //!  ARP Position offset at t = t_COA_SCP in ECEF coordinates (m)
+    Vector3 arpPosSCPCOA;
+
+    /*!
+     *  ARP Velocity offset in ECEF coordinates that is constant for the image
+     *  (m/sec)
+     */
+    Vector3 arpVel;
+
+    //!  Transmit time offset. Assumed constant for the collect. (sec)
+    double txTimeSCPCOA;
+
+    //!  Receive time offset. Assumed constant for the collect. (sec)
+    double rcvTimeSCPCOA;
+
+    //!  (Optional) APO Error Covariance matrix for the set of monostatic APOs
+    mem::ScopedCopyablePtr<math::linear::MatrixMxN<8,8>> apoError;
+
+    /*!
+     *  (Optional) Composite projection error statistics for the SCP pixel
+     *  projected the SCP ETP using the provided APOs
+     */
+    mem::ScopedCopyablePtr<CompositeSCP> compositeSCP;
+
+    //! Equality operators
+    bool operator==(const AdjustableParameterOffsets& rhs) const
+    {
+        return (arpPosSCPCOA == rhs.arpPosSCPCOA &&
+                arpVel == rhs.arpVel &&
+                txTimeSCPCOA == rhs.txTimeSCPCOA &&
+                rcvTimeSCPCOA == rhs.rcvTimeSCPCOA &&
+                apoError == rhs.apoError &&
+                compositeSCP == rhs.compositeSCP);
+    }
+    bool operator!=(const AdjustableParameterOffsets& rhs) const
+    {
+        return !(*this == rhs);
+    }
+};
+
+/*!
+ *  \struct BistaticAjustableParameterType
+ *  \brief SICD bistatic APO representation
+ */
+struct SIX_SIX_API BistaticAjustableParameterType
+{
+    //!  APC Position offset at t = t_COA_SCP in ECEF coordinates (m)
+    Vector3 apcPosSCPCOA;
+
+    /*!
+     *  APC Velocity offset in ECEF coordinates that is constant for the image
+     *  (m/sec)
+     */
+    Vector3 apcVel;
+
+    //!  Transmit/receive time offset. Assumed constant for the collect. (sec)
+    double timeSCPCOA;
+
+    /*!
+     *  Transmit payload control clock frequency offset expressed as a scale
+     *  factor
+     */
+    double clockFreqSF;
+
+    //! Equality operators
+    bool operator==(const BistaticAjustableParameterType& rhs) const
+    {
+        return (apcPosSCPCOA == rhs.apcPosSCPCOA &&
+                apcVel == rhs.apcVel &&
+                timeSCPCOA == rhs.timeSCPCOA &&
+                clockFreqSF == rhs.clockFreqSF);
+    }
+    bool operator!=(const BistaticAjustableParameterType& rhs) const
+    {
+        return !(*this == rhs);
+    }
+};
+
+/*!
+ *  \struct BistaticAdjustableParameterOffsets
+ *  \param SICD BistaticAdjustableParameterOffsets block
+ *
+ *  Adjustable Parameter Offsets that may be included for a BISTATIC image. See
+ *  SICD Vol 3 Image Projections DD.
+ */
+struct SIX_SIX_API BistaticAdjustableParameterOffsets
+{
+    //!  Transmit / Illuminator platform Adjustable Parameter Offsets
+    BistaticAjustableParameterType txPlatform;
+
+    //!  Receive / Collector platform Adjustable Parameter Offsets
+    BistaticAjustableParameterType rcvPlatform;
+
+    //!  (Optional) APO Error Covariance matrix for the set of monostatic APOs
+    mem::ScopedCopyablePtr<math::linear::MatrixMxN<16,16>> apoError;
+
+    /*!
+     *  (Optional) Composite projection error statistics for the SCP pixel
+     *  projected the SCP ETP using the provided APOs
+     */
+    mem::ScopedCopyablePtr<BistaticCompositeSCP> bistaticCompositeSCP;
+
+    //! Equality operators
+    bool operator==(const BistaticAdjustableParameterOffsets& rhs) const
+    {
+        return (txPlatform == rhs.txPlatform &&
+                rcvPlatform == rhs.rcvPlatform &&
+                apoError == rhs.apoError &&
+                bistaticCompositeSCP == rhs.bistaticCompositeSCP);
+    }
+    bool operator!=(const BistaticAdjustableParameterOffsets& rhs) const
+    {
+        return !(*this == rhs);
+    }
+};
+
+/*!
  *  \struct ErrorStatistics
  *  \param SICD/SIDD ErrorStatistics block
  *
@@ -397,15 +701,29 @@ struct SIX_SIX_API ErrorStatistics
 {
     /*!
      *  (Optional) Composite error statistics estimated at the scene
-     *  center point
+     *  center point for a Monostatic image. Errors in the SCP COA slant
+     *  plane.
      */
     mem::ScopedCopyablePtr<CompositeSCP> compositeSCP;
 
     /*!
-     *  (Optional) error statistics components
+     *  (Optional) Composite projection error statistics for
+     *  the SCP for a Bistatic image
+     */
+    mem::ScopedCopyablePtr<BistaticCompositeSCP> bistaticCompositeSCP;
+
+    /*!
+     *  (Optional) Error statistics for the primary components of image
+     *  projection error for MONOSTATIC images.
      *
      */
     mem::ScopedCopyablePtr<Components> components;
+
+    /*!
+     *  (Optional) Error statistics for the primary components of image
+     *  projection error for BISTATIC images.
+     */
+    mem::ScopedCopyablePtr<BistaticComponents> bistaticComponents;
 
     /*!
      *  (Optional) Unmodeled
@@ -418,6 +736,18 @@ struct SIX_SIX_API ErrorStatistics
      *  Note, this is Parms in SICD, but we want a consistent API
      */
     ParameterCollection additionalParameters;
+
+    /*!
+     *  (Optional) Adjustable Parameter Offsets that may be included for a
+     *  MONOSTATIC image. See SICD Vol 3 Image Projections DD.
+     */
+    mem::ScopedCopyablePtr<AdjustableParameterOffsets> adjustableParameterOffsets;
+
+    /*!
+     *  (Optional) Adjustable Parameter Offsets that may be included for a
+     *  BISTATIC image.  See SICD Vol 3 Image Projections DD.
+     */
+    mem::ScopedCopyablePtr<BistaticAdjustableParameterOffsets> bistaticAdjustableParameterOffsets;
 
     //! Equality operators
     bool operator==(const ErrorStatistics& rhs) const

@@ -2,7 +2,7 @@
  * This file is part of six.sicd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sicd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -47,22 +47,34 @@ XMLElem ComplexXMLParser101::convertGeoInfoToXML(
 
     common().addParameters("Desc", geoInfo->desc, geoInfoXML);
 
-    const size_t numLatLons = geoInfo->geometryLatLon.size();
-    if (numLatLons == 1)
+    for (const auto& point : geoInfo->point)
     {
-        common().createLatLon("Point", geoInfo->geometryLatLon[0], geoInfoXML);
+        common().createLatLon("Point", point, geoInfoXML);
     }
-    else if (numLatLons >= 2)
-    {
-        XMLElem linePolyXML = newElement(numLatLons == 2 ? "Line" : "Polygon",
-                                         geoInfoXML);
-        setAttribute(linePolyXML, "size", numLatLons);
 
-        for (size_t ii = 0; ii < numLatLons; ++ii)
+    for (const auto& line : geoInfo->line)
+    {
+        XMLElem lineXML = newElement("Line", geoInfoXML);
+
+        setAttribute(lineXML, "size", line.size());
+
+        for (size_t jj = 0; jj < line.size(); ++jj)
         {
-            XMLElem v = common().createLatLon(numLatLons == 2 ? "Endpoint" : "Vertex",
-                         geoInfo->geometryLatLon[ii], linePolyXML);
-            setAttribute(v, "index", ii + 1);
+            XMLElem v = common().createLatLon("Endpoint", line[jj], lineXML);
+            setAttribute(v, "index", jj + 1);
+        }
+    }
+
+    for (const auto& polygon : geoInfo->polygon)
+    {
+        XMLElem polygonXML = newElement("Polygon", geoInfoXML);
+
+        setAttribute(polygonXML, "size", polygon.size());
+
+        for (size_t jj = 0; jj < polygon.size(); ++jj)
+        {
+            XMLElem v = common().createLatLon("Vertex", polygon[jj], polygonXML);
+            setAttribute(v, "index", jj + 1);
         }
     }
 

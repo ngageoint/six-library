@@ -2,7 +2,7 @@
  * This file is part of six.sicd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2019, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sicd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -94,6 +94,14 @@ struct SIX_SIX_API CollectionInformation
      *  Default value is UNRESTRICTED
      */
     std::string releaseInfo;
+
+    /*!
+     *  (Optional)
+     *  Included if ISM metadata provided via container file metadata structure.
+     *  Using std::optional because an empty XML node is different than a
+     *  non-existant XML node.
+     */
+    std::optional<std::string> informationSecurityMarking;
 
     /*!
      *  (Optional)

@@ -2,7 +2,7 @@
  * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -228,27 +228,34 @@ XMLElem SICommonXMLParser::convertGeoInfoToXML(const GeoInfo& geoInfo,
 
     addParameters("Desc", uri, geoInfo.desc, geoInfoXML);
 
-    const size_t numLatLons = geoInfo.geometryLatLon.size();
-    if (numLatLons == 1)
+    for (const auto& point : geoInfo.point)
     {
-        createLatLon("Point", uri, geoInfo.geometryLatLon[0], geoInfoXML);
+        createLatLon("Point", uri, point, geoInfoXML);
     }
-    else if (numLatLons >= 2)
+
+    for (const auto& line : geoInfo.line)
     {
-        XMLElem linePolyXML = newElement(numLatLons == 2 ? "Line" : "Polygon",
-                                         uri, geoInfoXML);
+        XMLElem lineXML = newElement("Line", uri, geoInfoXML);
 
-        setAttribute(linePolyXML, "size", numLatLons);
+        setAttribute(lineXML, "size", line.size());
 
-        for (size_t ii = 0; ii < numLatLons; ++ii)
+        for (size_t jj = 0; jj < line.size(); ++jj)
         {
-            XMLElem v = createLatLon(
-                    numLatLons == 2 ? "Endpoint" : "Vertex",
-                    uri,
-                    geoInfo.geometryLatLon[ii],
-                    linePolyXML);
+            XMLElem v = createLatLon("Endpoint", uri, line[jj], lineXML);
+            setAttribute(v, "index", jj + 1);
+        }
+    }
 
-            setAttribute(v, "index", ii + 1);
+    for (const auto& polygon : geoInfo.polygon)
+    {
+        XMLElem polygonXML = newElement("Polygon", uri, geoInfoXML);
+
+        setAttribute(polygonXML, "size", polygon.size());
+
+        for (size_t jj = 0; jj < polygon.size(); ++jj)
+        {
+            XMLElem v = createLatLon("Vertex", uri, polygon[jj], polygonXML);
+            setAttribute(v, "index", jj + 1);
         }
     }
 
@@ -287,26 +294,31 @@ void SICommonXMLParser::parseGeoInfoFromXML(const xml::lite::Element* geoInfoXML
     //optional
     parseParameters(geoInfoXML, "Desc", geoInfo->desc);
 
-    XMLElem tmpElem = getOptional(geoInfoXML, "Point");
-    if (tmpElem)
+    std::vector<XMLElem> pointsXML;
+    geoInfoXML->getElementsByTagName("Point", pointsXML);
+    for (const auto& elem : pointsXML)
     {
         LatLon ll;
-        parseLatLon(tmpElem, ll);
-        geoInfo->geometryLatLon.push_back(ll);
+        parseLatLon(elem, ll);
+        geoInfo->point.push_back(ll);
     }
-    else
+
+    std::vector<XMLElem> linesXML;
+    geoInfoXML->getElementsByTagName("Line", linesXML);
+    for (const auto& elem : linesXML)
     {
-        std::string pointName = "Endpoint";
-        tmpElem = getOptional(geoInfoXML, "Line");
-        if (!tmpElem)
-        {
-            pointName = "Vertex";
-            tmpElem = getOptional(geoInfoXML, "Polygon");
-        }
-        if (tmpElem)
-        {
-            parseLatLons(tmpElem, pointName, geoInfo->geometryLatLon);
-        }
+        std::vector<LatLon> endpoints;
+        parseLatLons(elem, "Endpoint", endpoints);
+        geoInfo->line.push_back(endpoints);
+    }
+
+    std::vector<XMLElem> polygonsXML;
+    geoInfoXML->getElementsByTagName("Polygon", polygonsXML);
+    for (const auto& elem : polygonsXML)
+    {
+        std::vector<LatLon> vertices;
+        parseLatLons(elem, "Vertex", vertices);
+        geoInfo->polygon.push_back(vertices);
     }
 }
 
@@ -358,7 +370,7 @@ void SICommonXMLParser::parsePoly1D(const xml::lite::Element* polyXML, Poly1D& p
     std::vector < XMLElem > coeffsXML;
     polyXML->getElementsByTagName("Coef", coeffsXML);
 
-    for (auto element : coeffsXML)
+    for (const auto element : coeffsXML)
     {
         const auto exp1 = str::toType<int>(element->getAttributes().getValue("exponent1"));
         parseDouble(element, p1D[gsl::narrow<size_t>(exp1)]);
@@ -375,7 +387,7 @@ void SICommonXMLParser::parsePoly2D(const xml::lite::Element* polyXML, Poly2D& p
     std::vector < XMLElem > coeffsXML;
     polyXML->getElementsByTagName("Coef", coeffsXML);
 
-    for (auto element : coeffsXML)
+    for (const auto element : coeffsXML)
     {
         const auto exp1 = str::toType<int>(element->getAttributes().getValue("exponent1"));
         const auto exp2 = str::toType<int>(element->getAttributes().getValue("exponent2"));
@@ -553,11 +565,10 @@ void SICommonXMLParser::parseParameters(const xml::lite::Element* paramXML,
     std::vector < XMLElem > elemXML;
     paramXML->getElementsByTagName(paramName, elemXML);
 
-    for (std::vector<XMLElem>::iterator it = elemXML.begin(); it
-            != elemXML.end(); ++it)
+    for (const auto& it : elemXML)
     {
         Parameter p;
-        parseParameter(*it, p);
+        parseParameter(it, p);
         props.push_back(p);
     }
 }
@@ -580,10 +591,9 @@ void SICommonXMLParser::addParameters(const std::string& name,
         const std::string& uri, const ParameterCollection& props,
         XMLElem parent) const
 {
-    for (six::ParameterCollection::ConstParameterCollectionIteratorT it = props.begin(); it
-            != props.end(); ++it)
+    for (const auto& it : props)
     {
-        createParameter(name, uri, *it, parent);
+        createParameter(name, uri, it, parent);
     }
 }
 
@@ -664,59 +674,17 @@ void SICommonXMLParser::parseLatLon(const xml::lite::Element* parent, LatLon& ll
 
 void SICommonXMLParser::parseLatLons(const xml::lite::Element* pointsXML,
                                      const std::string& pointName,
-        std::vector<LatLon>& llVec) const
+                                     std::vector<LatLon>& llVec) const
 {
-    std::vector < XMLElem > latLonsXML;
-    pointsXML->getElementsByTagName(pointName, latLonsXML);
+    std::vector<XMLElem> latLonsXML;
+    getSortedElementList(*pointsXML, pointName, latLonsXML);
 
-    std::vector<LatLon> tmpll;
-    std::vector<size_t> tmpIndxs;
-    std::set<size_t> tmpSet;
-    for (std::vector<XMLElem>::iterator it = latLonsXML.begin(); it
-            != latLonsXML.end(); ++it)
+    llVec.clear();
+    for (const auto& it : latLonsXML)
     {
         LatLon ll;
         parseLatLon(*it, ll);
-
-        //! Temporarily store the indices and LatLons in vector, so
-        //  validation can be performed
-        size_t index =  str::toType<size_t>((*it)->attribute("index"));
-        tmpll.push_back(ll);
-        tmpIndxs.push_back(index);
-
-        //! Verify there were no duplicates
-        if (tmpSet.insert(index).second == false)
-        {
-            throw except::Exception(Ctxt("Duplicate 'index' found in ["
-                + pointsXML->getParent()->getLocalName() + "->"
-                + pointsXML->getLocalName() + "]"));
-        }
-    }
-
-    //! Check the last index is same as the number of children
-    if (!tmpSet.empty())
-    {
-        if (*tmpSet.begin() != 1)
-        {
-            throw except::Exception(Ctxt("Index of 0 found in ["
-                    + pointsXML->getParent()->getLocalName() + "->"
-                    + pointsXML->getLocalName() + "]"));
-        }
-        else if (*tmpSet.rbegin() != (latLonsXML.size()))
-        {
-            throw except::Exception(Ctxt(
-                    "Invalid out-of-bounds 'index' in ["
-                    + pointsXML->getParent()->getLocalName() + "->"
-                    + pointsXML->getLocalName() + "]"));
-        }
-    }
-
-    //! Reorder into ascending order
-    llVec.resize(tmpIndxs.size());
-    for (size_t ii = 0; ii < tmpIndxs.size(); ++ii)
-    {
-        // indices are 1-based
-        llVec[tmpIndxs[ii]-1] = tmpll[ii];
+        llVec.push_back(ll);
     }
 }
 
@@ -771,57 +739,15 @@ void SICommonXMLParser::parseRowColInts(
         const std::string& pointName,
         std::vector<RowColInt>& rcVec) const
 {
-    std::vector < XMLElem > rowColXML;
-    pointsXML->getElementsByTagName(pointName, rowColXML);
+    std::vector<XMLElem> rowColXML;
+    getSortedElementList(*pointsXML, pointName, rowColXML);
 
-    std::vector<RowColInt> tmprc;
-    std::vector<size_t> tmpIndxs;
-    std::set<size_t> tmpSet;
-    for (std::vector<XMLElem>::iterator it = rowColXML.begin(); it
-            != rowColXML.end(); ++it)
+    rcVec.clear();
+    for (const auto& it : rowColXML)
     {
         RowColInt rc;
-        parseRowColInt(*it, rc);
-
-        //! Temporarily store the indices and rowCol in vector, so
-        //  validation can be performed
-        size_t index =  str::toType<size_t>((*it)->attribute("index"));
-        tmprc.push_back(rc);
-        tmpIndxs.push_back(index);
-
-        //! Verify there were no duplicates
-        if (tmpSet.insert(index).second == false)
-        {
-            throw except::Exception(Ctxt("Duplicate 'index' found in ["
-                + pointsXML->getParent()->getLocalName() + "->"
-                + pointsXML->getLocalName() + "]"));
-        }
-    }
-
-    //! Check the last index is same as the number of children
-    if (!tmpSet.empty())
-    {
-        if (*tmpSet.begin() != 1)
-        {
-            throw except::Exception(Ctxt("Index of 0 found in ["
-                    + pointsXML->getParent()->getLocalName() + "->"
-                    + pointsXML->getLocalName() + "]"));
-        }
-        else if (*tmpSet.rbegin() != (rowColXML.size()))
-        {
-            throw except::Exception(Ctxt(
-                    "Invalid out-of-bounds 'index' in ["
-                    + pointsXML->getParent()->getLocalName() + "->"
-                    + pointsXML->getLocalName() + "]"));
-        }
-    }
-
-    //! Reorder into ascending order
-    rcVec.resize(tmpIndxs.size());
-    for (size_t ii = 0; ii < tmpIndxs.size(); ++ii)
-    {
-        // indices are 1-based
-        rcVec[tmpIndxs[ii]-1] = tmprc[ii];
+        parseRowColInt(it, rc);
+        rcVec.push_back(rc);
     }
 }
 
@@ -955,6 +881,42 @@ XMLElem SICommonXMLParser::convertErrorStatisticsToXML(
         }
     }
 
+    const BistaticComponents* bistaticComponents = errorStatistics->bistaticComponents.get();
+    if (bistaticComponents)
+    {
+        XMLElem componentsXML = newElement("BistaticComponents",
+                                           getSICommonURI(),
+                                           errorStatsXML);
+
+        const BistaticPosVelError& posVelError = bistaticComponents->posVelError;
+        const BistaticRadarSensor& radarSensor = bistaticComponents->radarSensor;
+        const AtmosphericError& atmosphericError = bistaticComponents->atmosphericError;
+
+        XMLElem posVelErrXML = newElement("PosVelErr", getSICommonURI(), componentsXML);
+        createSixString("TxFrame", getSICommonURI(), posVelError.txFrame, posVelErrXML);
+        createMatrix("TxPVCov", getSICommonURI(), posVelError.txPVCov, posVelErrXML);
+        createSixString("RcvFrame", getSICommonURI(), posVelError.rcvFrame, posVelErrXML);
+        createMatrix("RcvPVCov", getSICommonURI(), posVelError.rcvPVCov, posVelErrXML);
+        createMatrix("TxRcvPVXCov", getSICommonURI(), posVelError.txRcvPVXCov, posVelErrXML);
+
+        XMLElem radarSensorXML = newElement("RadarSensor", getSICommonURI(), componentsXML);
+        createMatrix("TxRcvTimeFreq", getSICommonURI(), radarSensor.txRcvTimeFreq, radarSensorXML);
+        if (radarSensor.txRcvTimeFreqDecorr)
+        {
+            auto& decorr = radarSensor.txRcvTimeFreqDecorr;
+            XMLElem txRcvTimeFreqDecorrXML = newElement("TxRcvTimeFreqDecorr", getSICommonURI(), radarSensorXML);
+            addDecorrType("TxTimeDecorr", getSICommonURI(), decorr->txTimeDecorr, txRcvTimeFreqDecorrXML);
+            addDecorrType("TxClockFreqDecorr", getSICommonURI(), decorr->txClockFreqDecorr, txRcvTimeFreqDecorrXML);
+            addDecorrType("RcvTimeDecorr", getSICommonURI(), decorr->rcvTimeDecorr, txRcvTimeFreqDecorrXML);
+            addDecorrType("RcvClockFreqDecorr", getSICommonURI(), decorr->rcvClockFreqDecorr, txRcvTimeFreqDecorrXML);
+        }
+
+        XMLElem atmosphericErrorXML = newElement("AtmosphericError", getSICommonURI(), componentsXML);
+        createDouble("TxSCP", getSICommonURI(), atmosphericError.txSCP, atmosphericErrorXML);
+        createDouble("RcvSCP", getSICommonURI(), atmosphericError.rcvSCP, atmosphericErrorXML);
+        createDouble("TxRcvCC", getSICommonURI(), atmosphericError.txRcvCC, atmosphericErrorXML);
+    }
+
     if (auto unmodeledXML = newFromElement(errorStatistics->unmodeled, *errorStatsXML))
     {
         const auto& unmodeled = value(errorStatistics->unmodeled);
@@ -988,6 +950,65 @@ XMLElem SICommonXMLParser::convertErrorStatisticsToXML(
                       errorStatistics->additionalParameters, paramsXML);
     }
 
+    const AdjustableParameterOffsets* apos = errorStatistics->adjustableParameterOffsets.get();
+    if (apos)
+    {
+        XMLElem apoXML = newElement("AdjustableParameterOffsets",
+                                    getSICommonURI(),
+                                    errorStatsXML);
+
+        createVector3D("ARPPosSCPCOA", apos->arpPosSCPCOA, apoXML);
+        createVector3D("ARPVel", apos->arpVel, apoXML);
+        createDouble("TxTimeSCPCOA", apos->txTimeSCPCOA, apoXML);
+        createDouble("RcvTimeSCPCOA", apos->rcvTimeSCPCOA, apoXML);
+        if (apos->apoError.get())
+        {
+            createMatrix("APOError", getSICommonURI(), *apos->apoError.get(), apoXML);
+        }
+        if (apos->compositeSCP)
+        {
+            XMLElem scpXML = newElement("CompositeSCP", getSICommonURI(), apoXML);
+
+            createDouble("Rg", getSICommonURI(), errorStatistics->compositeSCP->xErr, scpXML);
+            createDouble("Az", getSICommonURI(), errorStatistics->compositeSCP->yErr, scpXML);
+            createDouble("RgAz", getSICommonURI(), errorStatistics->compositeSCP->xyErr, scpXML);
+        }
+    }
+
+    const BistaticAdjustableParameterOffsets* bistaticAPOs = errorStatistics->bistaticAdjustableParameterOffsets.get();
+    if (bistaticAPOs)
+    {
+        XMLElem apoXML = newElement("BistaticAdjustableParameterOffsets",
+                                    getSICommonURI(),
+                                    errorStatsXML);
+
+        XMLElem txPlatformXML = newElement("TxPlatform", getSICommonURI(), apoXML);
+        XMLElem rcvPlatformXML = newElement("RcvPlatform", getSICommonURI(), apoXML);
+
+        createVector3D("APCPosSCPCOA", bistaticAPOs->txPlatform.apcPosSCPCOA, txPlatformXML);
+        createVector3D("APCVel", bistaticAPOs->txPlatform.apcVel, txPlatformXML);
+        createDouble("TimeSCPCOA", bistaticAPOs->txPlatform.timeSCPCOA, txPlatformXML);
+        createDouble("ClockFreqSF", bistaticAPOs->txPlatform.clockFreqSF, txPlatformXML);
+
+        createVector3D("APCPosSCPCOA", bistaticAPOs->rcvPlatform.apcPosSCPCOA, rcvPlatformXML);
+        createVector3D("APCVel", bistaticAPOs->rcvPlatform.apcVel, rcvPlatformXML);
+        createDouble("TimeSCPCOA", bistaticAPOs->rcvPlatform.timeSCPCOA, rcvPlatformXML);
+        createDouble("ClockFreqSF", bistaticAPOs->rcvPlatform.clockFreqSF, rcvPlatformXML);
+
+        if (bistaticAPOs->apoError.get())
+        {
+            createMatrix("APOError", getSICommonURI(), *bistaticAPOs->apoError.get(), apoXML);
+        }
+        if (bistaticAPOs->bistaticCompositeSCP)
+        {
+            XMLElem scpXML = newElement("BistaticCompositeSCP", getSICommonURI(), apoXML);
+
+            createDouble("RAvg", getSICommonURI(), bistaticAPOs->bistaticCompositeSCP->rAvg, scpXML);
+            createDouble("RdotAvg", getSICommonURI(), bistaticAPOs->bistaticCompositeSCP->rdotAvg, scpXML);
+            createDouble("RAvgRdotAvg", getSICommonURI(), bistaticAPOs->bistaticCompositeSCP->rAvgRdotAvg, scpXML);
+        }
+    }
+
     return errorStatsXML;
 }
 
@@ -1016,6 +1037,13 @@ void SICommonXMLParser::parseErrorStatisticsFromXML(
     XMLElem radarSensorXML = nullptr;
     XMLElem tropoErrorXML = nullptr;
     XMLElem ionoErrorXML = nullptr;
+
+    XMLElem bistaticPosVelErrXML = nullptr;
+    XMLElem bistaticRadarSensorXML = nullptr;
+    XMLElem atmosphericErrorXML = nullptr;
+
+    XMLElem apoXML = nullptr;
+    XMLElem bistaticAPOXML = nullptr;
 
     tmpElem = getOptional(errorStatsXML, "Components");
     if (tmpElem)
@@ -1052,6 +1080,17 @@ void SICommonXMLParser::parseErrorStatisticsFromXML(
         }
     }
 
+    tmpElem = getOptional(errorStatsXML, "BistaticComponents");
+    if (tmpElem)
+    {
+        //optional
+        errorStatistics.bistaticComponents.reset(new BistaticComponents());
+
+        bistaticPosVelErrXML = getFirstAndOnly(tmpElem, "PosVelErr");
+        bistaticRadarSensorXML = getFirstAndOnly(tmpElem, "RadarSensor");
+        atmosphericErrorXML = getFirstAndOnly(tmpElem, "AtmosphericError");
+    }
+
     if (const auto pUnmodeledXML = getOptional_reset(errorStatsXML, (errorStatistics).unmodeled)) // SIDD 3.0
     {
         auto&& unmodeledXML = *pUnmodeledXML;
@@ -1060,7 +1099,7 @@ void SICommonXMLParser::parseErrorStatisticsFromXML(
         six::getFirstAndOnly(parser(), unmodeledXML, unmodeled.Xrow);
         six::getFirstAndOnly(parser(), unmodeledXML, unmodeled.Ycol);
         six::getFirstAndOnly(parser(), unmodeledXML, unmodeled.XrowYcol);
-       
+
         if (auto pUnmodeledDecorrXML = getOptionalUnmodeledDecorr(unmodeledXML, unmodeled.unmodeledDecorr))
         {
             const auto getFirstAndOnly_Xrow_Ycol = [&](XsElement<Unmodeled::Decorr::Xrow_Ycol>& rc)
@@ -1076,6 +1115,20 @@ void SICommonXMLParser::parseErrorStatisticsFromXML(
             getFirstAndOnly_Xrow_Ycol(unmodeledDecorr.Xrow);
             getFirstAndOnly_Xrow_Ycol(unmodeledDecorr.Ycol);
         }
+    }
+
+    apoXML = getOptional(errorStatsXML, "AdjustableParameterOffsets");
+    if (apoXML)
+    {
+        //optional
+        errorStatistics.adjustableParameterOffsets.reset(new AdjustableParameterOffsets());
+    }
+
+    bistaticAPOXML = getOptional(errorStatsXML, "BistaticAdjustableParameterOffsets");
+    if (bistaticAPOXML)
+    {
+        //optional
+        errorStatistics.bistaticAdjustableParameterOffsets.reset(new BistaticAdjustableParameterOffsets());
     }
 
     if (posVelErrXML != nullptr)
@@ -1138,6 +1191,24 @@ void SICommonXMLParser::parseErrorStatisticsFromXML(
             errorStatistics.components->posVelError->positionDecorr);
     }
 
+    if (bistaticPosVelErrXML != nullptr)
+    {
+        errorStatistics.bistaticComponents->posVelError.txFrame =
+                six::toType<FrameType>(getFirstAndOnly(bistaticPosVelErrXML, "TxFrame")->getCharacterData());
+
+        parseMatrix(getFirstAndOnly(bistaticPosVelErrXML, "TxPVCov"),
+                    errorStatistics.bistaticComponents->posVelError.txPVCov);
+
+        errorStatistics.bistaticComponents->posVelError.rcvFrame =
+                six::toType<FrameType>(getFirstAndOnly(bistaticPosVelErrXML, "RcvFrame")->getCharacterData());
+
+        parseMatrix(getFirstAndOnly(bistaticPosVelErrXML, "RcvPVCov"),
+                    errorStatistics.bistaticComponents->posVelError.rcvPVCov);
+
+        parseMatrix(getFirstAndOnly(bistaticPosVelErrXML, "TxRcvPVXCov"),
+                    errorStatistics.bistaticComponents->posVelError.txRcvPVXCov);
+    }
+
     if (radarSensorXML != nullptr)
     {
         parseDouble(getFirstAndOnly(radarSensorXML, "RangeBias"),
@@ -1151,6 +1222,31 @@ void SICommonXMLParser::parseErrorStatisticsFromXML(
 
         parseOptionalDecorrType(radarSensorXML, "RangeBiasDecorr",
             errorStatistics.components->radarSensor->rangeBiasDecorr);
+    }
+
+    if (bistaticRadarSensorXML != nullptr)
+    {
+        parseMatrix(getFirstAndOnly(bistaticRadarSensorXML, "TxRcvTimeFreq"),
+                    errorStatistics.bistaticComponents->radarSensor.txRcvTimeFreq);
+
+        tmpElem = getOptional(errorStatsXML, "TxRcvTimeFreqDecorr");
+        if (tmpElem)
+        {
+            //optional
+            errorStatistics.bistaticComponents->radarSensor.txRcvTimeFreqDecorr.reset(new TxRcvTimeFreqDecorr());
+
+            parseDecorrType(getFirstAndOnly(tmpElem, "TxTimeDecorr"),
+                        errorStatistics.bistaticComponents->radarSensor.txRcvTimeFreqDecorr->txTimeDecorr);
+
+            parseDecorrType(getFirstAndOnly(tmpElem, "TxClockFreqDecorr"),
+                        errorStatistics.bistaticComponents->radarSensor.txRcvTimeFreqDecorr->txClockFreqDecorr);
+
+            parseDecorrType(getFirstAndOnly(tmpElem, "RcvTimeDecorr"),
+                        errorStatistics.bistaticComponents->radarSensor.txRcvTimeFreqDecorr->rcvTimeDecorr);
+
+            parseDecorrType(getFirstAndOnly(tmpElem, "RcvClockFreqDecorr"),
+                        errorStatistics.bistaticComponents->radarSensor.txRcvTimeFreqDecorr->rcvClockFreqDecorr);
+        }
     }
 
     if (tropoErrorXML != nullptr)
@@ -1178,6 +1274,94 @@ void SICommonXMLParser::parseErrorStatisticsFromXML(
             errorStatistics.components->ionoError->ionoRangeVertDecorr);
     }
 
+    if (atmosphericErrorXML != nullptr)
+    {
+        parseDouble(getFirstAndOnly(atmosphericErrorXML, "TxSCP"),
+                    errorStatistics.bistaticComponents->atmosphericError.txSCP);
+
+        parseDouble(getFirstAndOnly(atmosphericErrorXML, "RcvSCP"),
+                    errorStatistics.bistaticComponents->atmosphericError.rcvSCP);
+
+        parseDouble(getFirstAndOnly(atmosphericErrorXML, "TxRcvCC"),
+                    errorStatistics.bistaticComponents->atmosphericError.txRcvCC);
+    }
+
+    if (apoXML != nullptr)
+    {
+        parseVector3D(getFirstAndOnly(apoXML, "ARPPosSCPCOA"),
+                      errorStatistics.adjustableParameterOffsets->arpPosSCPCOA);
+
+        parseVector3D(getFirstAndOnly(apoXML, "ARPVel"),
+                      errorStatistics.adjustableParameterOffsets->arpVel);
+
+        parseDouble(getFirstAndOnly(apoXML, "TxTimeSCPCOA"),
+                    errorStatistics.adjustableParameterOffsets->txTimeSCPCOA);
+
+        parseDouble(getFirstAndOnly(apoXML, "RcvTimeSCPCOA"),
+                    errorStatistics.adjustableParameterOffsets->rcvTimeSCPCOA);
+
+        if (XMLElem apoErrorXML = getOptional(apoXML, "APOError"))
+        {
+            errorStatistics.adjustableParameterOffsets->apoError.reset(
+                    new math::linear::MatrixMxN<8,8>());
+
+            parseMatrix(apoErrorXML, *errorStatistics.adjustableParameterOffsets->apoError.get());
+        }
+
+        if (XMLElem compositeSCPXML = getOptional(apoXML, "CompositeSCP"))
+        {
+            errorStatistics.adjustableParameterOffsets->compositeSCP.reset(
+                    new six::CompositeSCP(CompositeSCP::RG_AZ));
+
+            parseDouble(getFirstAndOnly(compositeSCPXML, "Rg"),
+                        errorStatistics.adjustableParameterOffsets->compositeSCP->xErr);
+            parseDouble(getFirstAndOnly(compositeSCPXML, "Az"),
+                        errorStatistics.adjustableParameterOffsets->compositeSCP->yErr);
+            parseDouble(getFirstAndOnly(compositeSCPXML, "RgAz"),
+                        errorStatistics.adjustableParameterOffsets->compositeSCP->xyErr);
+        }
+    }
+
+    if (bistaticAPOXML != nullptr)
+    {
+        XMLElem txPlatformXML = getFirstAndOnly(bistaticAPOXML, "TxPlatform");
+        auto& txPlatform = errorStatistics.bistaticAdjustableParameterOffsets->txPlatform;
+
+        parseVector3D(getFirstAndOnly(txPlatformXML, "APCPosSCPCOA"), txPlatform.apcPosSCPCOA);
+        parseVector3D(getFirstAndOnly(txPlatformXML, "APCVel"), txPlatform.apcVel);
+        parseDouble(getFirstAndOnly(txPlatformXML, "TimeSCPCOA"), txPlatform.timeSCPCOA);
+        parseDouble(getFirstAndOnly(txPlatformXML, "ClockFreqSF"), txPlatform.clockFreqSF);
+
+        XMLElem rcvPlatformXML = getFirstAndOnly(bistaticAPOXML, "RcvPlatform");
+        auto& rcvPlatform = errorStatistics.bistaticAdjustableParameterOffsets->rcvPlatform;
+
+        parseVector3D(getFirstAndOnly(rcvPlatformXML, "APCPosSCPCOA"), rcvPlatform.apcPosSCPCOA);
+        parseVector3D(getFirstAndOnly(rcvPlatformXML, "APCVel"), rcvPlatform.apcVel);
+        parseDouble(getFirstAndOnly(rcvPlatformXML, "TimeSCPCOA"), rcvPlatform.timeSCPCOA);
+        parseDouble(getFirstAndOnly(rcvPlatformXML, "ClockFreqSF"), rcvPlatform.clockFreqSF);
+
+        if (XMLElem apoErrorXML = getOptional(bistaticAPOXML, "APOError"))
+        {
+            errorStatistics.bistaticAdjustableParameterOffsets->apoError.reset(
+                    new math::linear::MatrixMxN<16,16>());
+
+            parseMatrix(apoErrorXML, *errorStatistics.bistaticAdjustableParameterOffsets->apoError.get());
+        }
+
+        if (XMLElem compositeSCPXML = getOptional(bistaticAPOXML, "BistaticCompositeSCP"))
+        {
+            errorStatistics.bistaticAdjustableParameterOffsets->bistaticCompositeSCP.reset(
+                    new six::BistaticCompositeSCP());
+
+            parseDouble(getFirstAndOnly(compositeSCPXML, "RAvg"),
+                        errorStatistics.bistaticAdjustableParameterOffsets->bistaticCompositeSCP->rAvg);
+            parseDouble(getFirstAndOnly(compositeSCPXML, "RdotAvg"),
+                        errorStatistics.bistaticAdjustableParameterOffsets->bistaticCompositeSCP->rdotAvg);
+            parseDouble(getFirstAndOnly(compositeSCPXML, "RAvgRdotAvg"),
+                        errorStatistics.bistaticAdjustableParameterOffsets->bistaticCompositeSCP->rAvgRdotAvg);
+        }
+    }
+
     tmpElem = getOptional(errorStatsXML, "AdditionalParms");
     if (tmpElem)
     {
@@ -1197,26 +1381,17 @@ void SICommonXMLParser::parseFootprint(const xml::lite::Element& footprint,
                                        LatLonCorners &corners) const
 {
     std::vector<XMLElem> vertices;
-    footprint.getElementsByTagName(cornerName, vertices);
-
-    std::set<size_t> indices;
-    for (size_t ii = 0; ii < vertices.size(); ++ii)
-    {
-        const xml::lite::Element* vertex(vertices[ii]);
-
-        // Check the index attr to know which corner it is
-        // This is 1-based
-        const size_t idx =
-            str::toType<size_t>(vertex->getAttributes().getValue("index"));
-        indices.insert(idx);
-
-        parseLatLon(vertices[ii], corners.getCorner(idx - 1));
-    }
+    getSortedElementList(footprint, cornerName, vertices, 4);
 
     // We expect to get exactly NUM_CORNERS unique lat/lon's
-    if (indices.size() != LatLonCorners::NUM_CORNERS)
+    if (vertices.size() != LatLonCorners::NUM_CORNERS)
     {
         throw except::Exception(Ctxt("Didn't get all expected corners"));
+    }
+
+    for (size_t ii = 0; ii < vertices.size(); ++ii)
+    {
+        parseLatLon(vertices[ii], corners.getCorner(ii));
     }
 }
 void SICommonXMLParser::parseFootprint(const xml::lite::Element* footprint,
@@ -1231,27 +1406,19 @@ void SICommonXMLParser::parseFootprint(const xml::lite::Element* footprint,
                                        LatLonAltCorners& corners) const
 {
     std::vector<XMLElem> vertices;
-    footprint->getElementsByTagName(cornerName, vertices);
-
-    std::set<size_t> indices;
-    for (size_t ii = 0; ii < vertices.size(); ++ii)
-    {
-        const xml::lite::Element* vertex(vertices[ii]);
-
-        // Check the index attr to know which corner it is
-        // This is 1-based
-        const size_t idx =
-            str::toType<size_t>(vertex->getAttributes().getValue("index"));
-        indices.insert(idx);
-
-        parseLatLonAlt(vertices[ii], corners.getCorner(idx - 1));
-    }
+    getSortedElementList(*footprint, cornerName, vertices, 4);
 
     // We expect to get exactly NUM_CORNERS unique lat/lon's
-    if (indices.size() != LatLonCorners::NUM_CORNERS)
+    if (vertices.size() != LatLonCorners::NUM_CORNERS)
     {
         throw except::Exception(Ctxt("Didn't get all expected corners"));
     }
+
+    for (size_t ii = 0; ii < vertices.size(); ++ii)
+    {
+        parseLatLonAlt(vertices[ii], corners.getCorner(ii));
+    }
+
 }
 
 void SICommonXMLParser::parseCollectionInformationFromXML(
@@ -1264,9 +1431,11 @@ void SICommonXMLParser::parseCollectionInformationFromXML(
                 collInfo->collectorName);
 
     XMLElem element = getOptional(collectionInfoXML, "IlluminatorName");
+    bool containsIlluminatorName = false;
     if (element)
     {
         parseString(element, collInfo->illuminatorName);
+        containsIlluminatorName = true;
     }
 
     element = getOptional(collectionInfoXML, "CoreName");
@@ -1280,6 +1449,12 @@ void SICommonXMLParser::parseCollectionInformationFromXML(
     {
         collInfo->collectType
                 = six::toType<six::CollectType>(element->getCharacterData());
+
+        if (collInfo->collectType == six::CollectType::BISTATIC &&
+            !containsIlluminatorName)
+        {
+            throw except::Exception(Ctxt("IlluminatorName required when CollectType is BISTATIC"));
+        }
     }
 
     XMLElem radarModeXML = getFirstAndOnly(collectionInfoXML, "RadarMode");
@@ -1309,12 +1484,17 @@ void SICommonXMLParser::parseCollectionInformationFromXML(
         collInfo->setClassificationLevel(classification);
     }
 
+    element = getOptional(collectionInfoXML, "InformationSecurityMarking");
+    if (element)
+    {
+        parseString(element, *collInfo->informationSecurityMarking);
+    }
+
     std::vector < XMLElem > countryCodeXML;
     collectionInfoXML->getElementsByTagName("CountryCode", countryCodeXML);
 
     //optional
-    for (std::vector<XMLElem>::const_iterator it = countryCodeXML.begin(); it
-            != countryCodeXML.end(); ++it)
+    for (const auto& it : countryCodeXML)
     {
         std::string cc;
         parseString(*it, cc);
@@ -1357,11 +1537,15 @@ XMLElem SICommonXMLParser::convertCollectionInformationToXML(
     createString("Classification", si, collInfo->getClassificationLevel(),
                  collInfoXML);
 
-    for (std::vector<std::string>::const_iterator it =
-            collInfo->countryCodes.begin(); it != collInfo->countryCodes.end();
-            ++it)
+    if (collInfo->informationSecurityMarking.has_value())
     {
-        createString("CountryCode", si, *it, collInfoXML);
+        createString("InformationSecurityMarking", si,
+            *collInfo->informationSecurityMarking, collInfoXML);
+    }
+
+    for (const auto& it : collInfo->countryCodes)
+    {
+        createString("CountryCode", si, it, collInfoXML);
     }
     addParameters("Parameter", si, collInfo->parameters, collInfoXML);
     return collInfoXML;

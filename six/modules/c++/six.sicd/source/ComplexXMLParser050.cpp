@@ -2,7 +2,7 @@
  * This file is part of six.sicd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sicd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -271,10 +271,9 @@ XMLElem ComplexXMLParser050::convertMatchInformationToXML(
             createString("IlluminatorName", mt.illuminatorName, mtXML);
         createString("CoreName", mt.matchCollects[0].coreName, mtXML);
 
-        for (std::vector<std::string>::const_iterator it =
-                mt.matchType.begin(); it != mt.matchType.end(); ++it)
+        for (const auto& it: mt.matchType)
         {
-            createString("MatchType", *it, mtXML);
+            createString("MatchType", it, mtXML);
         }
         common().addParameters("Parameter", mt.matchCollects[0].parameters, mtXML);
     }

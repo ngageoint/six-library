@@ -1,23 +1,23 @@
 /* =========================================================================
-* This file is part of six.sicd-c++
-* =========================================================================
-*
-* (C) Copyright 2004 - 2016, MDA Information Systems LLC
-*
-* six.sicd-c++ is free software; you can redistribute it and/or modify
-* it under the terms of the GNU Lesser General Public License as published by
-* the Free Software Foundation; either version 3 of the License, or
-* (at your option) any later version.
-*
-* This program is distributed in the hope that it will be useful,
-* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-* GNU Lesser General Public License for more details.
-*
-* You should have received a copy of the GNU Lesser General Public
-* License along with this program; If not,
-* see <http://www.gnu.org/licenses/>.
-*
-*/
+ * This file is part of six.sicd-c++
+ * =========================================================================
+ *
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
+ *
+ * six.sicd-c++ is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this program; If not,
+ * see <http://www.gnu.org/licenses/>.
+ *
+ */
 
 #include <string>
 #include <vector>
@@ -124,11 +124,11 @@ TEST_CASE(Classification)
 TEST_CASE(ClassificationCanada)
 {
 #ifdef _WIN32
-    const std::string classificationText("NON CLASSIFI\xc9 / UNCLASSIFIED"); // ISO8859-1 "NON CLASSIFIÉ / UNCLASSIFIED"
-    const auto E_ = str::u8FromNative("\xc9"); // ISO8859-1  "É"
+    const std::string classificationText("NON CLASSIFI\xc9 / UNCLASSIFIED"); // ISO8859-1 "NON CLASSIFIï¿½ / UNCLASSIFIED"
+    const auto E_ = str::u8FromNative("\xc9"); // ISO8859-1  "ï¿½"
 #else
-    const std::string classificationText("NON CLASSIFI\xc3\x89 / UNCLASSIFIED"); // UTF-8 "NON CLASSIFIÉ / UNCLASSIFIED"
-    const auto E_ = str::u8FromNative("\xc3\x89"); // UTF-8  "É"
+    const std::string classificationText("NON CLASSIFI\xc3\x89 / UNCLASSIFIED"); // UTF-8 "NON CLASSIFIï¿½ / UNCLASSIFIED"
+    const auto E_ = str::u8FromNative("\xc3\x89"); // UTF-8  "ï¿½"
 #endif
 
     auto data = createData<six::zfloat>(types::RowCol<size_t>(10, 10));
@@ -142,7 +142,7 @@ TEST_CASE(ClassificationCanada)
     const auto UNCLASSIFIED = strXml.find(str::u8FromNative(" / UNCLASSIFIED"));
     TEST_ASSERT(UNCLASSIFIED != std::string::npos);
     const auto utf8 = strXml.substr(NON_CLASSIFI, UNCLASSIFIED - NON_CLASSIFI);
-    TEST_ASSERT_EQ(utf8.size(), std::string("NON CLASSIFI\xc3\x89").size()); // UTF-8, "NON CLASSIFIÉ"
+    TEST_ASSERT_EQ(utf8.size(), std::string("NON CLASSIFI\xc3\x89").size()); // UTF-8, "NON CLASSIFIï¿½"
     const auto posE_ = utf8.find(E_);
     TEST_ASSERT(posE_ != std::string::npos);
 
@@ -162,10 +162,48 @@ TEST_CASE(ClassificationCanada)
     TEST_ASSERT_EQ(characterData, classificationText);
 }
 
+TEST_CASE(ISM)
+{
+    const auto data = six::sicd::Utilities::createFakeComplexData();
+
+    // An empty InformationSecurityMarking node needs to be preserved
+
+    {
+        io::U8StringStream ss;
+        ss.stream() << six::sicd::Utilities::toXMLString(*data, nullptr /*pSchemaPaths*/);
+
+        six::MinidomParser xmlParser;
+        xmlParser.parse(ss);
+        const auto& doc = getDocument(xmlParser);
+        const auto root = doc.getRootElement();
+        TEST_ASSERT(root != nullptr);
+
+        const auto ismElement = root->getElementsByTagName("InformationSecurityMarking", true /*recurse*/);
+        TEST_ASSERT_TRUE(ismElement.empty());
+    }
+
+    data->collectionInformation->informationSecurityMarking = "";
+    {
+        io::U8StringStream ss;
+        ss.stream() << six::sicd::Utilities::toXMLString(*data, nullptr /*pSchemaPaths*/);
+
+        six::MinidomParser xmlParser;
+        xmlParser.parse(ss);
+        const auto& doc = getDocument(xmlParser);
+        const auto root = doc.getRootElement();
+        TEST_ASSERT(root != nullptr);
+
+        const auto ismElement = root->getElementsByTagName("InformationSecurityMarking", true /*recurse*/);
+        TEST_ASSERT_FALSE(ismElement.empty());
+        TEST_ASSERT_EQ(ismElement.size(), static_cast<size_t>(1));
+    }
+}
+
 TEST_MAIN(
     TEST_CHECK(DummyData);
     TEST_CHECK(FakeComplexData);
     TEST_CHECK(Classification);
     TEST_CHECK(ClassificationCanada);
+    TEST_CHECK(ISM);
     )
 

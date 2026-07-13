@@ -2,7 +2,7 @@
  * This file is part of six.sicd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sicd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -203,6 +203,24 @@ XMLElem ComplexXMLParser10x::convertImageFormationAlgoToXML(
     }
 }
 
+XMLElem ComplexXMLParser10x::convertBistaticPlatformTypeToXML(const BistaticPlatformType *obj,
+                                                           XMLElem parent) const
+{
+    createDouble("Time", obj->time, parent);
+    common().createVector3D("Pos", obj->pos, parent);
+    common().createVector3D("Vel", obj->vel, parent);
+    common().createVector3D("Acc", obj->acc, parent);
+    createSideOfTrackType("SideOfTrack", obj->sideOfTrack, parent);
+    createDouble("SlantRange", obj->slantRange, parent);
+    createDouble("GroundRange", obj->groundRange, parent);
+    createDouble("DopplerConeAng", obj->dopplerConeAngle, parent);
+    createDouble("GrazeAng", obj->grazeAngle, parent);
+    createDouble("IncidenceAng", obj->incidenceAngle, parent);
+    createDouble("AzimAng", obj->azimAng, parent);
+
+    return parent;
+}
+
 XMLElem ComplexXMLParser10x::convertSCPCOAToXML(
     const SCPCOA* scpcoa, XMLElem parent) const
 {
@@ -211,6 +229,21 @@ XMLElem ComplexXMLParser10x::convertSCPCOAToXML(
     //! Added in 1.0.0
     createDouble("AzimAng", scpcoa->azimAngle, scpcoaXML);
     createDouble("LayoverAng", scpcoa->layoverAngle, scpcoaXML);
+
+    //! Added in 1.4.0
+    if (scpcoa->bistatic)
+    {
+        XMLElem bistaticXML = newElement("Bistatic", scpcoaXML);
+        createDouble("BistaticAng", scpcoa->bistatic->bistaticAng, bistaticXML);
+        createDouble("BistaticAngRate", scpcoa->bistatic->bistaticAngRate, bistaticXML);
+
+        XMLElem txPlatformXML = newElement("TxPlatform", bistaticXML);
+        convertBistaticPlatformTypeToXML(&scpcoa->bistatic->txPlatform, txPlatformXML);
+
+        XMLElem rcvPlatformXML = newElement("RcvPlatform", bistaticXML);
+        convertBistaticPlatformTypeToXML(&scpcoa->bistatic->txPlatform, rcvPlatformXML);
+    }
+
     return scpcoaXML;
 }
 
@@ -430,16 +463,14 @@ void ComplexXMLParser10x::parseRadarCollectionFromXML(
     tmpElem = getFirstAndOnly(radarCollectionXML, "RcvChannels");
 
     std::vector<XMLElem> channelsXML;
-    tmpElem->getElementsByTagName("ChanParameters", channelsXML);
+    getSortedElementList(*tmpElem, "ChanParameters", channelsXML);
     if (channelsXML.empty())
     {
         throw except::Exception(Ctxt(
                 "Expected at least one ChanParameters element"));
     }
 
-    for (std::vector<XMLElem>::const_iterator it = channelsXML.begin();
-         it != channelsXML.end();
-         ++it)
+    for (const auto& it : channelsXML)
     {
         radarCollection->rcvChannels.resize(
                 radarCollection->rcvChannels.size() + 1);
@@ -447,14 +478,14 @@ void ComplexXMLParser10x::parseRadarCollectionFromXML(
                 radarCollection->rcvChannels.back();
         chanParams.reset(new ChannelParameters());
 
-        XMLElem childXML = getFirstAndOnly(*it, "TxRcvPolarization");
+        XMLElem childXML = getFirstAndOnly(it, "TxRcvPolarization");
         if (childXML != nullptr)
         {
             chanParams->txRcvPolarization = six::toType<DualPolarizationType>(
                 childXML->getCharacterData());
         }
 
-        parseOptionalInt(*it, "RcvAPCIndex", chanParams->rcvAPCIndex);
+        parseOptionalInt(it, "RcvAPCIndex", chanParams->rcvAPCIndex);
     }
 
     XMLElem areaXML = getOptional(radarCollectionXML, "Area");

@@ -2,7 +2,7 @@
  * This file is part of six.sicd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sicd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -32,13 +32,16 @@ CollectionInformation::CollectionInformation()
 {
     const auto& lhs = *this;
     return lhs.collectorName == rhs.collectorName &&
-        lhs.collectType == rhs.collectType &&
         lhs.illuminatorName == rhs.illuminatorName &&
         lhs.coreName == rhs.coreName &&
+        lhs.collectType == rhs.collectType &&
         lhs.radarMode == rhs.radarMode &&
         lhs.radarModeID == rhs.radarModeID &&
         lhs.releaseInfo == rhs.releaseInfo &&
-        lhs.getClassificationLevel() == rhs.getClassificationLevel();
+        lhs.getClassificationLevel() == rhs.getClassificationLevel() &&
+        lhs.parameters == rhs.parameters &&
+        lhs.countryCodes == rhs.countryCodes &&
+        lhs.informationSecurityMarking == rhs.informationSecurityMarking;
 }
 
 CollectionInformation* CollectionInformation::clone() const
