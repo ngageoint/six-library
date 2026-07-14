@@ -1,0 +1,31 @@
+
+default:
+    image: 
+        name: rockylinux:8.9.20231119
+
+variables:
+    BUILD_DIR: ${CI_PROJECT_DIR}/buiild
+# Only run pipeline when merging with default branch 
+workflow:
+    rules:
+        - if: $CI_PIPELINE_SOURCE == "web"
+        - if: $CI_MERGE_REQUEST_IID
+        - if: $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "${CI_DEFAULT_BRANCH}"
+
+# Compile all C++ code
+build:
+    before_script:
+        - dnf install -y 'dnf-command(config-manager)'
+        - dnf config-manager --set-enabled powertools
+        - yum install -y cmake gcc-c++ ninja-build
+    script:
+        # SWIG code needs to be regenerated to re-enable python
+        - cmake -B ${BUILD_DIR} -G Ninja -DENABLE_PYTHON=OFF
+        # Build all targets
+        - cmake --build ${BUILD_DIR}
+        # Run SIX unit tests
+        - ctest --test-dir ${BUILD_DIR}/six --output-junit unittests.xml
+    artifacts:
+        reports:
+          junit: ${BUILD_DIR}/six/unittests.xml
+
