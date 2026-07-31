@@ -2,8 +2,7 @@
  * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
- * (C) Copyright 2022, Maxar Technologies, Inc.
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -31,7 +30,7 @@ static bool is_OTHER_(const std::string& v)
     // OTHER.* for  SIDD 3.0/SICD 1.3, not "OTHER"
     if (str::starts_with(v, "OTHER") && (v != "OTHER")) // i.e., "OTHER_foo"
     {
-        // "where * = 0 or more characters that does not contain “:” (0x3A)."
+        // "where * = 0 or more characters that does not contain ":" (0x3A)."
         return v.find(':') == std::string::npos; // "OTHER:foo" is invalid
     }
     return false; // "OTHER" or "<something else>"
@@ -153,7 +152,7 @@ std::string toString(const DualPolarizationType& t)
     if ((splits.size() == 2) && (is_OTHER_(splits[0]) || is_OTHER_(splits[1])))
     {
         // Looking good ... convert to type to be sure other_ wasn't set
-        // to a string representing a different type.  This corresponds to 
+        // to a string representing a different type.  This corresponds to
         // checking against PolarizationType::OTHER above; but since there
         // a more combinations (OTHER_V, H_OTHER, etc.), this is easier.
         const auto otherType = six::toType<DualPolarizationType>(t.other_);

@@ -1,24 +1,24 @@
 /* =========================================================================
-* This file is part of six.sicd-c++
-* =========================================================================
-*
-* (C) Copyright 2021, Maxar Technologies, Inc.
-*
-* six.sicd-c++ is free software; you can redistribute it and/or modify
-* it under the terms of the GNU Lesser General Public License as published by
-* the Free Software Foundation; either version 3 of the License, or
-* (at your option) any later version.
-*
-* This program is distributed in the hope that it will be useful,
-* but WITHOUT ANY WARRANTY; without even the implied warranty of
-* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-* GNU Lesser General Public License for more details.
-*
-* You should have received a copy of the GNU Lesser General Public
-* License along with this program; If not,
-* see <http://www.gnu.org/licenses/>.
-*
-*/
+ * This file is part of six.sicd-c++
+ * =========================================================================
+ *
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
+ *
+ * six.sicd-c++ is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this program; If not,
+ * see <http://www.gnu.org/licenses/>.
+ *
+ */
 #include "six/sicd/NearestNeighbors.h"
 
 #include <math.h>
@@ -528,7 +528,7 @@ inline auto lower_bound(std::span<const float> magnitudes, const FloatV& v)
         const auto test = count_GT_zero && c_LT_v;
         first = simd_select(test, ++it, first); // first = ++it;
         auto count_ = count; count_ -= step + 1;  // count -= step + 1;
-        count = simd_select(test, count_, step); // `count -= step + 1` �<OR>� `count = step`
+        count = simd_select(test, count_, step); // `count -= step + 1` <OR> `count = step`
     }
     return first;
 }
@@ -556,7 +556,7 @@ static auto nearest(std::span<const float> magnitudes, const FloatV& value)
     const auto distance = std::distance(begin, nearest_it);
     assert(distance <= std::numeric_limits<uint8_t>::max());
     return gsl::narrow<uint8_t>(distance);
-    */    
+    */
     const auto it = ::lower_bound<IntV>(magnitudes, value);
 
     const IntV begin = 0;

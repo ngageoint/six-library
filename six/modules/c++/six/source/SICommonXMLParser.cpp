@@ -1471,7 +1471,7 @@ void SICommonXMLParser::parseCollectionInformationFromXML(
 
     const XMLElem classificationXML = getFirstAndOnly(collectionInfoXML, "Classification");
     // For "new" XML processing (storing the encoding) we'll have a UTF-8 value.
-    // This is important as it could be French "NON CLASSIFI� / UNCLASSIFIED"
+    // This is important as it could be French "NON CLASSIFIÉ / UNCLASSIFIED"
     std::u8string classification_u8;
     if (parseString(classificationXML, classification_u8))
     {
