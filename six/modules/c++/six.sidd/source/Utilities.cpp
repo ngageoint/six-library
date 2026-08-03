@@ -461,7 +461,7 @@ std::unique_ptr<scene::ProjectionModel> Utilities::getProjectionModel(
             dynamic_cast<six::sidd::PlaneProjection*>(
                         data->measurement->projection.get());
 
-        projModel.reset(new scene::PlaneProjectionModel(
+        projModel.reset(new scene::monostatic::PlaneProjectionModel(
                 geom->getSlantPlaneZ(),
                 plane->productPlane.rowUnitVector,
                 plane->productPlane.colUnitVector,
@@ -479,7 +479,7 @@ std::unique_ptr<scene::ProjectionModel> Utilities::getProjectionModel(
                         data->measurement->projection.get());
 
         projModel.reset(
-                new scene::GeodeticProjectionModel(geom->getSlantPlaneZ(),
+                new scene::monostatic::GeodeticProjectionModel(geom->getSlantPlaneZ(),
                                                    geo->referencePoint.ecef,
                                                    data->measurement->arpPoly,
                                                    geo->timeCOAPoly,

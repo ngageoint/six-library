@@ -2,7 +2,7 @@
  * This file is part of scene-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * scene-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -39,36 +39,14 @@ namespace scene
 class SIX_SCENE_API ProjectionModel
 {
 public:
-    enum { MAX_ITER = 50 };
-
     virtual ~ProjectionModel();
 
     /*!
      *  Utility function that evaluates the TimeCOAPoly at the
      *  given pixel.
      */
-    inline double computeImageTime(const types::RowCol<double> pixel) const
-    {
-        return mTimeCOAPoly(pixel.row, pixel.col);
-    }
-
-    /*!
-     *  Utility function that evaluates the ARPPoly at the
-     *  given time.
-     */
-    inline Vector3 computeARPPosition(const double time) const
-    {
-        return mARPPoly(time);
-    }
-
-    /*!
-     *  Utility function that evaluates the ARPVelPoly at the
-     *  given time.
-     */
-    inline Vector3 computeARPVelocity(const double time) const
-    {
-        return mARPVelPoly(time);
-    }
+    virtual
+    double computeImageTime(const types::RowCol<double> pixel) const = 0;
 
     /*!
      *  Implements the transform from a plane point to row column
@@ -80,32 +58,6 @@ public:
 
     virtual Vector3
     imageGridToECEF(const types::RowCol<double> gridPt) const = 0;
-
-    /*!
-     *  Virtual method to compute the R/Rdot contour from an
-     *  image grid point.  Described in Chapter 4 of
-     *  SICD Image Projections.  This routine is specific to IFP
-     *  algorithm and to grid type, and so is provided in sub-classes
-     *
-     */
-    virtual void computeContour(const Vector3& arpCOA,
-                                const Vector3& velCOA,
-                                double timeCOA,
-                                const types::RowCol<double>& imageGridPoint,
-                                double* r,
-                                double* rDot) const = 0;
-        
-    /*!
-     *  Calculations for section 5.2 in SICD Image Projections:
-     *  R/Rdot Contour Ground Plane Intersection
-     *
-     */
-    Vector3
-        contourToGroundPlane(double rCOA, double rDotCOA,
-                             const Vector3& arpCOA,
-                             const Vector3& velCOA,
-                             const Vector3& groundPlaneNormal,
-                             const Vector3& groundRefPoint) const;
 
     /*!
      *  Implements chapter 6 Precise Scene to Image Grid
@@ -131,15 +83,17 @@ public:
      *  \return An continuous surface image point
      *
      */
+    virtual
     types::RowCol<double> sceneToImage(const Vector3& scenePoint,
                                        const AdjustableParams& delta,
-                                       double* oTimeCOA = nullptr) const;
+                                       double* oTimeCOA = nullptr) const = 0;
 
     // Same as above but with a delta of all 0's
+    virtual
     types::RowCol<double> sceneToImage(const Vector3& scenePoint,
                                        double* oTimeCOA = nullptr) const
     {
-        return sceneToImage(scenePoint, AdjustableParams(), oTimeCOA);
+        return sceneToImage(scenePoint, getBlankParameters(), oTimeCOA);
     }
 
     /*!
@@ -155,13 +109,15 @@ public:
      *                  imageGridPoint.row, imageGridPoint.col
      *  \return A scene (ground) point in 3 space
      */
+    virtual
     Vector3 imageToScene(const types::RowCol<double>& imageGridPoint,
                          const Vector3& groundRefPoint,
                          const Vector3& groundPlaneNormal,
                          const AdjustableParams& delta,
-                         double* oTimeCOA = nullptr) const;
+                         double* oTimeCOA = nullptr) const = 0;
 
     // Same as above but with a delta of all 0's
+    virtual
     Vector3 imageToScene(const types::RowCol<double>& imageGridPoint,
                          const Vector3& groundRefPoint,
                          const Vector3& groundPlaneNormal,
@@ -170,7 +126,7 @@ public:
         return imageToScene(imageGridPoint,
                             groundRefPoint,
                             groundPlaneNormal,
-                            AdjustableParams(),
+                            getBlankParameters(),
                             oTimeCOA);
     }
 
@@ -203,15 +159,261 @@ public:
      *  \return A scene (ground) point in 3 space at the desired height
      *
      */
+    virtual
     Vector3 imageToScene(const types::RowCol<double>& imageGridPoint,
                          double height,
-                         const AdjustableParams& delta = AdjustableParams(),
+                         const AdjustableParams& delta,
                          double heightThreshold = 1.0,
-                         size_t maxNumIters = 3) const;
+                         size_t maxNumIters = 3) const = 0;
+
+    virtual
+    Vector3 imageToScene(const types::RowCol<double>& imageGridPoint,
+                         double height) const
+    {
+        return imageToScene(imageGridPoint, height, getBlankParameters());
+    }
+
+    virtual
+    math::linear::MatrixMxN<2, 2> slantToImagePartials(
+            const types::RowCol<double>& imageGridPoint,
+            double delta = 0.0001) const = 0;
+
+    /*
+     * Computes partials for imageToScene() (row and col)
+     */
+    virtual
+    math::linear::MatrixMxN<3, 2> imageToScenePartials(
+            const types::RowCol<double>& imageGridPoint,
+            double height,
+            const Vector3& scenePoint,
+            double delta = 0.0001) const = 0;
+
+    // Same as above but computes scene point via imageToScene()
+    virtual
+    math::linear::MatrixMxN<3, 2> imageToScenePartials(
+            const types::RowCol<double>& imageGridPoint,
+            double height,
+            double delta = 0.0001) const = 0;
+
+    /*
+     * Computes partial derivative for imageToScene() w.r.t. height
+     */
+    virtual
+    math::linear::MatrixMxN<3, 1> imageToSceneHeightPartial(
+            const types::RowCol<double>& imageGridPoint,
+            double height,
+            const Vector3& scenePoint,
+            double delta = 0.0001) const = 0;
+
+    // Same as above but computes scene point via imageToScene()
+    virtual
+    math::linear::MatrixMxN<3, 1> imageToSceneHeightPartial(
+            const types::RowCol<double>& imageGridPoint,
+            double height,
+            double delta = 0.0001) const = 0;
+
+    /*!
+     * Computes partials for sceneToImage() (row and col)
+     */
+    virtual
+    math::linear::MatrixMxN<2, 3> sceneToImagePartials(
+            const Vector3& scenePoint,
+            const types::RowCol<double>& imageGridPoint,
+            double delta = 0.0001) const = 0;
+
+    // Same as above but computes image grid point via sceneToImage()
+    virtual
+    math::linear::MatrixMxN<2, 3> sceneToImagePartials(
+            const Vector3& scenePoint,
+            double delta = 0.0001) const = 0;
+
+    virtual
+    math::linear::MatrixMxN<2, 2> getUnmodeledErrorCovariance(
+            const types::RowCol<double>& imageGridPoint) const = 0;
+
+    virtual
+    AdjustableParams& getAdjustableParams() = 0;
+
+    virtual
+    const AdjustableParams& getAdjustableParams() const = 0;
+
+    virtual
+    Errors& getErrors() = 0;
+
+    virtual
+    const Errors& getErrors() const = 0;
+
+    virtual
+    AdjustableParams getBlankParameters() const = 0;
+};
+
+namespace monostatic
+{
+class SIX_SCENE_API ProjectionModel : public scene::ProjectionModel
+{
+public:
+
+    virtual ~ProjectionModel();
+
+    double computeImageTime(const types::RowCol<double> pixel) const override
+    {
+        return mTimeCOAPoly(pixel.row, pixel.col);
+    }
+
+    types::RowCol<double> sceneToImage(const Vector3& scenePoint,
+                                       const AdjustableParams& delta,
+                                       double* oTimeCOA = nullptr) const override;
+
+    types::RowCol<double> sceneToImage(const Vector3& scenePoint,
+                                       double* oTimeCOA = nullptr) const override
+    {
+        return sceneToImage(scenePoint, getBlankParameters(), oTimeCOA);
+    }
+
+    Vector3 imageToScene(const types::RowCol<double>& imageGridPoint,
+                         const Vector3& groundRefPoint,
+                         const Vector3& groundPlaneNormal,
+                         const AdjustableParams& delta,
+                         double* oTimeCOA = nullptr) const override;
+
+    Vector3 imageToScene(const types::RowCol<double>& imageGridPoint,
+                         const Vector3& groundRefPoint,
+                         const Vector3& groundPlaneNormal,
+                         double* oTimeCOA = nullptr) const override
+    {
+        return imageToScene(imageGridPoint,
+                            groundRefPoint,
+                            groundPlaneNormal,
+                            getBlankParameters(),
+                            oTimeCOA);
+    }
+
+    Vector3 imageToScene(const types::RowCol<double>& imageGridPoint,
+                         double height,
+                         const AdjustableParams& delta,
+                         double heightThreshold = 1.0,
+                         size_t maxNumIters = 3) const override;
+
+    Vector3 imageToScene(const types::RowCol<double>& imageGridPoint,
+                         double height) const override
+    {
+        return imageToScene(imageGridPoint, height, getBlankParameters());
+    }
 
     math::linear::MatrixMxN<2, 2> slantToImagePartials(
             const types::RowCol<double>& imageGridPoint,
-            double delta = 0.0001) const;
+            double delta = 0.0001) const override;
+
+    math::linear::MatrixMxN<3, 2> imageToScenePartials(
+            const types::RowCol<double>& imageGridPoint,
+            double height,
+            const Vector3& scenePoint,
+            double delta = 0.0001) const override;
+
+    math::linear::MatrixMxN<3, 2> imageToScenePartials(
+            const types::RowCol<double>& imageGridPoint,
+            double height,
+            double delta = 0.0001) const override;
+
+    math::linear::MatrixMxN<3, 1> imageToSceneHeightPartial(
+            const types::RowCol<double>& imageGridPoint,
+            double height,
+            const Vector3& scenePoint,
+            double delta = 0.0001) const override;
+
+    math::linear::MatrixMxN<3, 1> imageToSceneHeightPartial(
+            const types::RowCol<double>& imageGridPoint,
+            double height,
+            double delta = 0.0001) const override;
+
+    math::linear::MatrixMxN<2, 3> sceneToImagePartials(
+            const Vector3& scenePoint,
+            const types::RowCol<double>& imageGridPoint,
+            double delta = 0.0001) const override;
+
+    math::linear::MatrixMxN<2, 3> sceneToImagePartials(
+            const Vector3& scenePoint,
+            double delta = 0.0001) const override;
+
+    math::linear::MatrixMxN<2, 2> getUnmodeledErrorCovariance(
+            const types::RowCol<double>& imageGridPoint) const override;
+
+    AdjustableParams& getAdjustableParams() override
+    {
+        return mAdjustableParams;
+    }
+
+    const AdjustableParams& getAdjustableParams() const override
+    {
+        return mAdjustableParams;
+    }
+
+    Errors& getErrors() override
+    {
+        return mErrors;
+    }
+
+    const Errors& getErrors() const override
+    {
+        return mErrors;
+    }
+
+    AdjustableParams getBlankParameters() const override
+    {
+        return AdjustableParams(AdjustableParams::MONOSTATIC);
+    }
+
+public:
+    // MONOSTATIC-specific functions and implementation
+    enum { MAX_ITER = 50 };
+
+    /*!
+     *  Utility function that evaluates the ARPPoly at the
+     *  given time.
+     */
+    Vector3 computeARPPosition(const double time) const
+    {
+        return mARPPoly(time);
+    }
+
+    /*!
+     *  Utility function that evaluates the ARPVelPoly at the
+     *  given time.
+     */
+    Vector3 computeARPVelocity(const double time) const
+    {
+        return mARPVelPoly(time);
+    }
+
+    // BISTATIC
+    // computeGRP (maybe internal)
+    // computeTx/Rcv Pos and Vel (maybe internal)
+
+    /*!
+     *  Virtual method to compute the R/Rdot contour from an
+     *  image grid point.  Described in Chapter 4 of
+     *  SICD Image Projections.  This routine is specific to IFP
+     *  algorithm and to grid type, and so is provided in sub-classes
+     *
+     */
+    virtual void computeContour(const Vector3& arpCOA,
+                                const Vector3& velCOA,
+                                double timeCOA,
+                                const types::RowCol<double>& imageGridPoint,
+                                double* r,
+                                double* rDot) const = 0;
+
+    /*!
+     *  Calculations for section 5.2 in SICD Image Projections:
+     *  R/Rdot Contour Ground Plane Intersection
+     *
+     */
+    Vector3
+        contourToGroundPlane(double rCOA, double rDotCOA,
+                             const Vector3& arpCOA,
+                             const Vector3& velCOA,
+                             const Vector3& groundPlaneNormal,
+                             const Vector3& groundRefPoint) const;
 
     /*!
      * Computes sensor partials for imageToScene()
@@ -230,36 +432,6 @@ public:
             double delta = 0.0001) const;
 
     /*
-     * Computes partials for imageToScene() (row and col)
-     */
-    math::linear::MatrixMxN<3, 2> imageToScenePartials(
-            const types::RowCol<double>& imageGridPoint,
-            double height,
-            const Vector3& scenePoint,
-            double delta = 0.0001) const;
-
-    // Same as above but computes scene point via imageToScene()
-    math::linear::MatrixMxN<3, 2> imageToScenePartials(
-            const types::RowCol<double>& imageGridPoint,
-            double height,
-            double delta = 0.0001) const;
-
-    /*
-     * Computes partial derivative for imageToScene() w.r.t. height
-     */
-    math::linear::MatrixMxN<3, 1> imageToSceneHeightPartial(
-            const types::RowCol<double>& imageGridPoint,
-            double height,
-            const Vector3& scenePoint,
-            double delta = 0.0001) const;
-
-    // Same as above but computes scene point via imageToScene()
-    math::linear::MatrixMxN<3, 1> imageToSceneHeightPartial(
-            const types::RowCol<double>& imageGridPoint,
-            double height,
-            double delta = 0.0001) const;
-
-    /*
      * Computes sensor partials for sceneToImage()
      */
     math::linear::MatrixMxN<2, 7> sceneToImageSensorPartials(
@@ -269,19 +441,6 @@ public:
 
     // Same as above but computes image grid point via sceneToImage()
     math::linear::MatrixMxN<2,7,double> sceneToImageSensorPartials(
-            const Vector3& scenePoint,
-            double delta = 0.0001) const;
-
-    /*!
-     * Computes partials for sceneToImage() (row and col)
-     */
-    math::linear::MatrixMxN<2, 3> sceneToImagePartials(
-            const Vector3& scenePoint,
-            const types::RowCol<double>& imageGridPoint,
-            double delta = 0.0001) const;
-
-    // Same as above but computes image grid point via sceneToImage()
-    math::linear::MatrixMxN<2, 3> sceneToImagePartials(
             const Vector3& scenePoint,
             double delta = 0.0001) const;
 
@@ -304,29 +463,6 @@ public:
 
     // Same as above but uses the SCP as scenePoint
     math::linear::MatrixMxN<7, 7> getErrorCovariance() const;
-
-    math::linear::MatrixMxN<2, 2> getUnmodeledErrorCovariance(
-            const types::RowCol<double>& imageGridPoint) const;
-
-    AdjustableParams& getAdjustableParams()
-    {
-        return mAdjustableParams;
-    }
-
-    const AdjustableParams& getAdjustableParams() const
-    {
-        return mAdjustableParams;
-    }
-
-    Errors& getErrors()
-    {
-        return mErrors;
-    }
-
-    const Errors& getErrors() const
-    {
-        return mErrors;
-    }
 
 protected:
     // Inheriting classes must initialize mImagePlaneNormal and mScaleFactor
@@ -496,6 +632,116 @@ public:
     virtual Vector3 imageGridToECEF(const types::RowCol<double> gridPt) const;
 
 };
+}
+
+namespace bistatic
+{
+class SIX_SCENE_API ProjectionModel : public scene::ProjectionModel
+{
+public:
+
+    virtual ~ProjectionModel();
+
+    double computeImageTime(const types::RowCol<double> pixel) const override;
+
+    types::RowCol<double> sceneToImage(const Vector3& scenePoint,
+                                       const AdjustableParams& delta,
+                                       double* oTimeCOA = nullptr) const override;
+
+    types::RowCol<double> sceneToImage(const Vector3& scenePoint,
+                                       double* oTimeCOA = nullptr) const override
+    {
+        return sceneToImage(scenePoint, getBlankParameters(), oTimeCOA);
+    }
+
+    Vector3 imageToScene(const types::RowCol<double>& imageGridPoint,
+                         const Vector3& groundRefPoint,
+                         const Vector3& groundPlaneNormal,
+                         const AdjustableParams& delta,
+                         double* oTimeCOA = nullptr) const override;
+
+    Vector3 imageToScene(const types::RowCol<double>& imageGridPoint,
+                         const Vector3& groundRefPoint,
+                         const Vector3& groundPlaneNormal,
+                         double* oTimeCOA = nullptr) const override
+    {
+        return imageToScene(imageGridPoint,
+                            groundRefPoint,
+                            groundPlaneNormal,
+                            getBlankParameters(),
+                            oTimeCOA);
+    }
+
+    Vector3 imageToScene(const types::RowCol<double>& imageGridPoint,
+                         double height,
+                         const AdjustableParams& delta,
+                         double heightThreshold = 1.0,
+                         size_t maxNumIters = 3) const override;
+
+    Vector3 imageToScene(const types::RowCol<double>& imageGridPoint,
+                         double height) const override
+    {
+        return imageToScene(imageGridPoint, height, getBlankParameters());
+    }
+
+    math::linear::MatrixMxN<2, 2> slantToImagePartials(
+            const types::RowCol<double>& imageGridPoint,
+            double delta = 0.0001) const override;
+
+    math::linear::MatrixMxN<3, 2> imageToScenePartials(
+            const types::RowCol<double>& imageGridPoint,
+            double height,
+            const Vector3& scenePoint,
+            double delta = 0.0001) const override;
+
+    math::linear::MatrixMxN<3, 2> imageToScenePartials(
+            const types::RowCol<double>& imageGridPoint,
+            double height,
+            double delta = 0.0001) const override;
+
+    math::linear::MatrixMxN<3, 1> imageToSceneHeightPartial(
+            const types::RowCol<double>& imageGridPoint,
+            double height,
+            const Vector3& scenePoint,
+            double delta = 0.0001) const override;
+
+    math::linear::MatrixMxN<3, 1> imageToSceneHeightPartial(
+            const types::RowCol<double>& imageGridPoint,
+            double height,
+            double delta = 0.0001) const override;
+
+    math::linear::MatrixMxN<2, 3> sceneToImagePartials(
+            const Vector3& scenePoint,
+            const types::RowCol<double>& imageGridPoint,
+            double delta = 0.0001) const override;
+
+    math::linear::MatrixMxN<2, 3> sceneToImagePartials(
+            const Vector3& scenePoint,
+            double delta = 0.0001) const override;
+
+    math::linear::MatrixMxN<2, 2> getUnmodeledErrorCovariance(
+            const types::RowCol<double>& imageGridPoint) const override;
+
+    AdjustableParams& getAdjustableParams() override;
+
+    const AdjustableParams& getAdjustableParams() const override;
+
+    Errors& getErrors() override;
+
+    const Errors& getErrors() const override;
+
+    AdjustableParams getBlankParameters() const override
+    {
+        return AdjustableParams(AdjustableParams::BISTATIC);
+    }
+
+public:
+    // BISTATIC-specific functions and implementation
+
+    // computeGRP (maybe internal)
+    // computeTx/Rcv Pos and Vel (maybe internal)
+};
+}
 }
 
 #endif

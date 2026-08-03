@@ -2,7 +2,7 @@
  * This file is part of the CSM SIX Plugin
  * =========================================================================
  *
- * (C) Copyright 2004 - 2025, Arka Group, L.P.
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * The CSM SIX Plugin is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -46,6 +46,8 @@ class SIXSensorModel : public csm::RasterGM
 {
 public:
     static const char FAMILY[];
+
+    static constexpr size_t MONOSTATIC_NUM_PARAMS = SIXSensorModelState::MONOSTATIC_NUM_PARAMS;
 
     SIXSensorModel();
 
@@ -565,17 +567,16 @@ public: // RasterGM methods
     static
     size_t getNumSensorModelParameters()
     {
-        return static_cast<size_t>(scene::AdjustableParams::NUM_PARAMS);
+        return static_cast<size_t>(MONOSTATIC_NUM_PARAMS);
     }
 
     static
     size_t getNumCorrelationParameterGroups()
     {
-        return static_cast<size_t>(scene::AdjustableParams::NUM_CORR_GROUPS);
+        return static_cast<size_t>(2);
     }
 
-    static
-    size_t getCorrelationParameterGroup(size_t smParamIndex);
+    size_t getCorrelationParameterGroup(size_t smParamIndex) const;
 
     double getCorrelationCoefficient(size_t cpGroupIndex,
                                      double deltaTime) const;
@@ -674,7 +675,7 @@ protected:
     std::vector<std::string> mSchemaDirs;
     std::unique_ptr<const scene::SceneGeometry> mGeometry;
     std::unique_ptr<scene::ProjectionModel> mProjection;
-    csm::param::Type mAdjustableTypes[scene::AdjustableParams::NUM_PARAMS];
+    csm::param::Type mAdjustableTypes[MONOSTATIC_NUM_PARAMS];
 
     // NOTE: This is computed just at the SCP once each time a new SICD is
     //       loaded rather than being recomputed for each ground point (which

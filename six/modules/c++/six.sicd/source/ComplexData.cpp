@@ -2,7 +2,7 @@
  * This file is part of six.sicd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sicd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -244,7 +244,7 @@ void ComplexData::fillDerivedFields(bool includeDefault)
     // SCPCOA only needs geoData for the SCP, which is not derivable from
     // SCPCOA, so it's safe to do it backwards like this
     scpcoa->fillDerivedFields(*geoData, *grid, *position);
-    const scene::PlaneProjectionModel model(
+    const scene::monostatic::PlaneProjectionModel model(
             scpcoa->slantPlaneNormal(geoData->scp.ecf),
             grid->row->unitVector,
             grid->col->unitVector,
@@ -313,7 +313,7 @@ void ComplexData::fillDefaultFields()
         }
         break;
 
-    case ImageFormationType::RGAZCOMP:        
+    case ImageFormationType::RGAZCOMP:
     case ImageFormationType::NOT_SET:
     case ImageFormationType::OTHER:
     default:
@@ -331,7 +331,7 @@ const mem::ScopedCopyablePtr<six::LUT>& six::sicd::ComplexData::getDisplayLUT() 
     }
     // throw except::Exception(Ctxt("Display LUT operation not supported"));
 
-    // imageData->amplitudeTable is a ScopedCloneablePtr which can't be returned by 
+    // imageData->amplitudeTable is a ScopedCloneablePtr which can't be returned by
     // reference as a ScopedCopyablePtr.  Instead, return something that is NULL
     // calling code can then try getAmplitudeTable().
     static mem::ScopedCopyablePtr<six::LUT> retval;

@@ -2,7 +2,7 @@
  * This file is part of the CSM SIX Plugin
  * =========================================================================
  *
- * (C) Copyright 2025 - 2026, Arka Group, L.P.
+ * (C) Copyright 2025 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * The CSM SIX Plugin is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -60,10 +60,10 @@ namespace CSM
 SIXSensorModelState::SIXSensorModelState() : mOverrideSensorCovariance(false)
 {
     std::fill_n(mAdjustableTypes,
-                static_cast<size_t>(scene::AdjustableParams::NUM_PARAMS),
+                static_cast<size_t>(MONOSTATIC_NUM_PARAMS),
                 csm::param::REAL);
     std::fill_n(mAdjustableValues,
-                static_cast<size_t>(scene::AdjustableParams::NUM_PARAMS),
+                static_cast<size_t>(MONOSTATIC_NUM_PARAMS),
                 0.0);
 }
 
@@ -72,10 +72,10 @@ SIXSensorModelState::SIXSensorModelState(const std::string& stateString,
     mOverrideSensorCovariance(false)
 {
     std::fill_n(mAdjustableTypes,
-                static_cast<size_t>(scene::AdjustableParams::NUM_PARAMS),
+                static_cast<size_t>(MONOSTATIC_NUM_PARAMS),
                 csm::param::REAL);
     std::fill_n(mAdjustableValues,
-                static_cast<size_t>(scene::AdjustableParams::NUM_PARAMS),
+                static_cast<size_t>(MONOSTATIC_NUM_PARAMS),
                 0.0);
 
     remainder = initializeFromString(stateString);
@@ -92,7 +92,7 @@ std::string SIXSensorModelState::initializeFromString(
         {
             remainder = remainder.substr(ADJ_PARAMS_TAG.length());
             for (size_t paramIdx = 0;
-                 paramIdx < scene::AdjustableParams::NUM_PARAMS;
+                 paramIdx < MONOSTATIC_NUM_PARAMS;
                  paramIdx++)
             {
                 if (startsWith(remainder, NONE_TAG))
@@ -149,11 +149,11 @@ std::string SIXSensorModelState::initializeFromString(
         {
             mOverrideSensorCovariance = true;
             remainder = remainder.substr(COV_TAG.length());
-            for (size_t idx1 = 0; idx1 < scene::AdjustableParams::NUM_PARAMS;
+            for (size_t idx1 = 0; idx1 < MONOSTATIC_NUM_PARAMS;
                  idx1++)
             {
                 for (size_t idx2 = 0;
-                     idx2 < scene::AdjustableParams::NUM_PARAMS;
+                     idx2 < MONOSTATIC_NUM_PARAMS;
                      idx2++)
                 {
                     size_t consumed = 0;
@@ -182,7 +182,7 @@ std::string SIXSensorModelState::initializeFromString(
 std::string SIXSensorModelState::toString() const
 {
     std::string adj_params;
-    for (size_t paramIdx = 0; paramIdx < scene::AdjustableParams::NUM_PARAMS;
+    for (size_t paramIdx = 0; paramIdx < MONOSTATIC_NUM_PARAMS;
          paramIdx++)
     {
         switch (mAdjustableTypes[paramIdx])
@@ -204,9 +204,9 @@ std::string SIXSensorModelState::toString() const
     }
 
     std::string cov;
-    for (size_t idx1 = 0; idx1 < scene::AdjustableParams::NUM_PARAMS; idx1++)
+    for (size_t idx1 = 0; idx1 < MONOSTATIC_NUM_PARAMS; idx1++)
     {
-        for (size_t idx2 = 0; idx2 < scene::AdjustableParams::NUM_PARAMS;
+        for (size_t idx2 = 0; idx2 < MONOSTATIC_NUM_PARAMS;
              idx2++)
         {
             cov += FmtX("%.18g,", mSensorCovariance(idx1, idx2));

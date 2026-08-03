@@ -2,7 +2,7 @@
  * This file is part of the CSM SICD Plugin
  * =========================================================================
  *
- * (C) Copyright 2004 - 2025, Arka Group, L.P.
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * The CSM SICD Plugin is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -29,7 +29,7 @@
 
 namespace
 {
-class NullProjectionModel : public scene::ProjectionModel
+class NullProjectionModel : public scene::monostatic::ProjectionModel
 {
 public:
     NullProjectionModel(const six::sidd::DerivedData* data) :
@@ -386,9 +386,9 @@ void SIDDPolySensorModel::reinitialize(SIXSensorModelState& modelState)
     // Force sensor covariance override, and force values to 0, so adjustable
     // parameters get disabled and the user can't see or change them
     modelState.setOverrideSensorCovariance(true);
-    for (size_t idx1 = 0; idx1 < scene::AdjustableParams::NUM_PARAMS; idx1++)
+    for (size_t idx1 = 0; idx1 < MONOSTATIC_NUM_PARAMS; idx1++)
     {
-        for (size_t idx2 = 0; idx2 < scene::AdjustableParams::NUM_PARAMS;
+        for (size_t idx2 = 0; idx2 < MONOSTATIC_NUM_PARAMS;
              idx2++)
         {
             modelState.setSensorCovariance(idx1, idx2, 0.0);

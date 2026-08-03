@@ -2,7 +2,7 @@
  * This file is part of the CSM SIX Plugin
  * =========================================================================
  *
- * (C) Copyright 2004 - 2026, Arka Group, L.P.
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * The CSM SIX Plugin is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -161,7 +161,7 @@ std::string SIXSensorModel::getModelState() const
 {
     SIXSensorModelState modelState;
 
-    for (size_t index = 0; index < scene::AdjustableParams::NUM_PARAMS; index++)
+    for (size_t index = 0; index < mProjection->getAdjustableParams().getNumParams(); index++)
     {
         modelState.setAdjustableType(index, mAdjustableTypes[index]);
         modelState.setAdjustableValue(
@@ -216,7 +216,7 @@ int SIXSensorModel::getNumParameters() const
     {
         return 0;
     }
-    return scene::AdjustableParams::NUM_PARAMS;
+    return mProjection->getAdjustableParams().getNumParams();
 }
 
 std::string SIXSensorModel::getParameterName(int index) const
@@ -227,7 +227,7 @@ std::string SIXSensorModel::getParameterName(int index) const
                 "Invalid index in call in function call",
                 " SIXSensorModel::getParameterName");
     }
-    return scene::AdjustableParams::name(
+    return mProjection->getAdjustableParams().name(
             static_cast<scene::AdjustableParams::ParamsEnum>(index));
 }
 
@@ -239,7 +239,7 @@ std::string SIXSensorModel::getParameterUnits(int index) const
                 "Invalid index in call in function call",
                 " SIXSensorModel::getParameterUnits");
     }
-    return scene::AdjustableParams::units(
+    return mProjection->getAdjustableParams().units(
             static_cast<scene::AdjustableParams::ParamsEnum>(index));
 }
 
@@ -277,9 +277,9 @@ double SIXSensorModel::getParameterValue(int index) const
 {
     if (index < 0 || index >= getNumParameters())
     {
-        throw csm::Error(csm::Error::INDEX_OUT_OF_RANGE,
-                "Invalid index in call in function call",
-                " SIXSensorModel::getParameterValue");
+    throw csm::Error(csm::Error::INDEX_OUT_OF_RANGE,
+            "Invalid index in call in function call",
+            " SIXSensorModel::getParameterValue");
     }
     return mProjection->getAdjustableParams()[index];
 }
@@ -470,8 +470,9 @@ csm::RasterGM::SensorPartials SIXSensorModel::computeSensorPartials(
 
         const types::RowCol<double> pixelPt = fromPixel(imagePt);
 
+        auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
         const math::linear::MatrixMxN<2, 7> sensorPartials =
-                mProjection->sceneToImageSensorPartials(sceneGroundPt,
+                monoProj->sceneToImageSensorPartials(sceneGroundPt,
                                                         pixelPt);
 
         // TODO: Currently no way to determine the actual precision that was
@@ -539,8 +540,9 @@ SIXSensorModel::computeAllSensorPartials(
         const scene::Vector3 sceneGroundPt(toVector3(groundPt));
 
         const types::RowCol<double> pixelPt = fromPixel(imagePt);
+        auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
         const math::linear::MatrixMxN<2, 7> sensorPartials =
-                mProjection->sceneToImageSensorPartials(sceneGroundPt,
+                monoProj->sceneToImageSensorPartials(sceneGroundPt,
                                                         pixelPt);
 
         // TODO: Currently no way to determine the actual precision that was
@@ -783,13 +785,14 @@ csm::ImageCoordCovar SIXSensorModel::groundToImage(
                                                           warnings);
         const scene::Vector3 scenePt(toVector3(groundPt));
         types::RowCol<double> pixelPt(fromPixel(imagePt));
+        auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
         // m^2
         // NOTE: See mSensorCovariance member variable definition in header
         //       for why we're not computing the sensor covariance for this
         //       point
         const math::linear::MatrixMxN<3, 3> userCovar(groundPt.covariance);
         const math::linear::MatrixMxN<2, 7> sensorPartials =
-                mProjection->sceneToImageSensorPartials(scenePt);
+                monoProj->sceneToImageSensorPartials(scenePt);
         const math::linear::MatrixMxN<2, 3> imagePartials =
                 mProjection->sceneToImagePartials(scenePt);
         const math::linear::MatrixMxN<2, 2> unmodeledCovar =
@@ -892,8 +895,9 @@ csm::EcefCoordCovar SIXSensorModel::imageToGround(
                 mProjection->getUnmodeledErrorCovariance(pixelPt);
         math::linear::MatrixMxN<2, 3> groundPartials =
                 mProjection->sceneToImagePartials(scenePt);
+        auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
         math::linear::MatrixMxN<2, 7> sensorPartials =
-                mProjection->sceneToImageSensorPartials(scenePt);
+                monoProj->sceneToImageSensorPartials(scenePt);
 
         math::linear::MatrixMxN<10, 10> fullCovar(0.0);
         unmodeledCovar = unmodeledCovar + userCovar;
@@ -1000,7 +1004,8 @@ SIXSensorModel::getSensorPosition(const csm::ImageCoord& imagePt) const
     try
     {
         const double time = mProjection->computeImageTime(fromPixel(imagePt));
-        return toEcefCoord(mProjection->computeARPPosition(time));
+        auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
+        return toEcefCoord(monoProj->computeARPPosition(time));
     }
     catch (const except::Exception& ex)
     {
@@ -1014,7 +1019,8 @@ csm::EcefCoord SIXSensorModel::getSensorPosition(double time) const
 {
     try
     {
-        return toEcefCoord(mProjection->computeARPPosition(time));
+        auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
+        return toEcefCoord(monoProj->computeARPPosition(time));
     }
     catch (const except::Exception& ex)
     {
@@ -1030,7 +1036,8 @@ SIXSensorModel::getSensorVelocity(const csm::ImageCoord& imagePt) const
     try
     {
         const double time = mProjection->computeImageTime(fromPixel(imagePt));
-        return toEcefVector(mProjection->computeARPVelocity(time));
+        auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
+        return toEcefVector(monoProj->computeARPVelocity(time));
     }
     catch (const except::Exception& ex)
     {
@@ -1044,7 +1051,8 @@ csm::EcefVector SIXSensorModel::getSensorVelocity(double time) const
 {
     try
     {
-        return toEcefVector(mProjection->computeARPVelocity(time));
+        auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
+        return toEcefVector(monoProj->computeARPVelocity(time));
     }
     catch (const except::Exception& ex)
     {
@@ -1222,9 +1230,9 @@ std::vector<double> SIXSensorModel::getCrossCovarianceMatrix(
     return returnVal;
 }
 
-size_t SIXSensorModel::getCorrelationParameterGroup(size_t smParamIndex)
+size_t SIXSensorModel::getCorrelationParameterGroup(size_t smParamIndex) const
 {
-    return scene::AdjustableParams::group(
+    return mProjection->getAdjustableParams().group(
             static_cast<scene::AdjustableParams::ParamsEnum>(smParamIndex));
 }
 
@@ -1315,7 +1323,8 @@ void SIXSensorModel::reinitialize(SIXSensorModelState& state)
     {
         // NOTE: See member variable definition in header for why we're doing
         // this
-        mSensorCovariance = mProjection->getErrorCovariance(
+        auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
+        mSensorCovariance = monoProj->getErrorCovariance(
                 mGeometry->getReferencePosition());
 
         // If no covariance matrix is available due to lack of error statistics,

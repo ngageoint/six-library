@@ -2,7 +2,7 @@
  * This file is part of six.sicd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sicd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -60,6 +60,14 @@ struct SIX_SICD_API Utilities final
      */
     static scene::ProjectionModel* getProjectionModel(const ComplexData* data,
             const scene::SceneGeometry* geom);
+
+    /*!
+     * Build AdjustableParams from ComplexData members
+     * \param data ComplexData from which to construct AdjustableParams
+     * \return AdjustableParams from complexData if data available
+     */
+    static std::unique_ptr<scene::AdjustableParams>
+    getAdjustableParams(const ComplexData* data);
 
     /*!
      * Get information in or deriveable from the ComplexData.
@@ -216,12 +224,12 @@ struct SIX_SICD_API Utilities final
      *         if the buffer pointer is null
      */
     static void getWidebandData(NITFReadControl& reader,
-                                const ComplexData& complexData,    
+                                const ComplexData& complexData,
                                 six::zfloat* buffer);
 
     /*
      * Given a loaded NITFReadControl and a ComplexData object, this
-     * function loads the wideband data of the region associated with 
+     * function loads the wideband data of the region associated with
      * the reader and ComplexData object.
      *
      * \param reader A loaded NITFReadControl associated with the SICD
@@ -284,7 +292,7 @@ struct SIX_SICD_API Utilities final
                                 const types::RowCol<size_t>& offset,
                                 const types::RowCol<size_t>& extent,
                                 std::vector<six::zfloat >& buffer);
-     template<typename T> 
+     template<typename T>
      static void getRawData(NITFReadControl& reader,
                                 const ComplexData& complexData,
                                 const types::RowCol<size_t>& offset,
@@ -648,7 +656,7 @@ struct SIX_SICD_API Utilities final
 
 // c.f. six_sicd.i
 SIX_SICD_API std::vector<std::byte> readFromNITF(const std::filesystem::path& pathname, const std::vector<std::filesystem::path>*,
-    std::unique_ptr<ComplexData>& pComplexData); 
+    std::unique_ptr<ComplexData>& pComplexData);
 inline std::vector<std::byte> readFromNITF(const std::filesystem::path& pathname, const std::vector<std::filesystem::path>& schemaPaths,
     std::unique_ptr<ComplexData>& pComplexData)
 {

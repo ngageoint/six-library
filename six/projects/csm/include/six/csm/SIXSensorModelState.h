@@ -2,7 +2,7 @@
  * This file is part of the CSM SIX Plugin
  * =========================================================================
  *
- * (C) Copyright 2025 - 2026, Arka Group, L.P.
+ * (C) Copyright 2025 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * The CSM SIX Plugin is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -35,6 +35,9 @@ namespace CSM
 class SIXSensorModelState
 {
 public:
+
+    static constexpr size_t MONOSTATIC_NUM_PARAMS = 7;
+
     /**
      * Construct an empty sensor state object
      */
@@ -114,9 +117,9 @@ public:
 protected:
     std::string initializeFromString(const std::string& stateString);
 
-    csm::param::Type mAdjustableTypes[scene::AdjustableParams::NUM_PARAMS];
+    csm::param::Type mAdjustableTypes[MONOSTATIC_NUM_PARAMS];
 
-    double mAdjustableValues[scene::AdjustableParams::NUM_PARAMS];
+    double mAdjustableValues[MONOSTATIC_NUM_PARAMS];
 
     std::string mDatasetName;
 

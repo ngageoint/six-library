@@ -2,7 +2,7 @@
  * This file is part of scene-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * scene-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -20,6 +20,7 @@
  *
  */
 #include <scene/AdjustableParams.h>
+#include <scene/FrameType.h>
 
 #include <algorithm>
 
@@ -28,65 +29,141 @@
 
 namespace scene
 {
-std::string AdjustableParams::name(ParamsEnum param)
+std::string AdjustableParams::name(ParamsEnum param) const
 {
+    if (type == MONOSTATIC)
+    {
+        switch (param)
+        {
+        case MONO_ARP_X:         return "ARP Radial";
+        case MONO_ARP_Y:         return "ARP In-Track";
+        case MONO_ARP_Z:         return "ARP Cross-Track";
+        case MONO_ARP_VEL_X:     return "Velocity Radial";
+        case MONO_ARP_VEL_Y:     return "Velocity In-Track";
+        case MONO_ARP_VEL_Z:     return "Velocity Cross-Track";
+        case MONO_RANGE_BIAS:    return "Range Bias";
+        default:
+            throw except::InvalidArgumentException(Ctxt("Invalid enum value"));
+        }
+    }
+
     switch (param)
     {
-    case ARP_RADIAL:
-        return "ARP Radial";
-    case ARP_IN_TRACK:
-        return "ARP In-Track";
-    case ARP_CROSS_TRACK:
-        return "ARP Cross-Track";
-    case ARP_VEL_RADIAL:
-        return "Velocity Radial";
-    case ARP_VEL_IN_TRACK:
-        return "Velocity In-Track";
-    case ARP_VEL_CROSS_TRACK:
-        return "Velocity Cross-Track";
-    case RANGE_BIAS:
-        return "Range Bias";
-    case NUM_PARAMS:
+    case TX_ARP_X:         return "Transmit ARP X";
+    case TX_ARP_Y:         return "Transmit ARP Y";
+    case TX_ARP_Z:         return "Transmit ARP Z";
+    case TX_ARP_VEL_X:     return "Transmit Velocity X";
+    case TX_ARP_VEL_Y:     return "Transmit Velocity Y";
+    case TX_ARP_VEL_Z:     return "Transmit Velocity Z";
+    case TX_CLOCK_BIAS:    return "Transmit Clock Bias";
+    case TX_CLOCK_FREQ_SF: return "Transmit Clock Frequency Scale Factor";
+    case RX_ARP_X:         return "Receive ARP X";
+    case RX_ARP_Y:         return "Receive ARP Y";
+    case RX_ARP_Z:         return "Receive ARP Z";
+    case RX_ARP_VEL_X:     return "Receive Velocity X";
+    case RX_ARP_VEL_Y:     return "Receive Velocity Y";
+    case RX_ARP_VEL_Z:     return "Receive Velocity Z";
+    case RX_CLOCK_BIAS:    return "Receive Clock Bias";
+    case RX_CLOCK_FREQ_SF: return "Receive Clock Frequency Scale Factor";
     default:
-        throw except::InvalidFormatException(Ctxt("Invalid enum value"));
+        throw except::InvalidArgumentException(Ctxt("Invalid enum value"));
     }
 }
 
-std::string AdjustableParams::units(ParamsEnum param)
+std::string AdjustableParams::units(ParamsEnum param) const
 {
+    if (type == MONOSTATIC)
+    {
+        switch (param)
+        {
+        case MONO_ARP_X:
+        case MONO_ARP_Y:
+        case MONO_ARP_Z:
+            return "m";
+        case MONO_ARP_VEL_X:
+        case MONO_ARP_VEL_Y:
+        case MONO_ARP_VEL_Z:
+            return "m/s";
+        case MONO_RANGE_BIAS:
+            return "m";
+        default:
+            throw except::InvalidArgumentException(Ctxt("Invalid enum value"));
+        }
+    }
+
     switch (param)
     {
-    case ARP_RADIAL:
-    case ARP_IN_TRACK:
-    case ARP_CROSS_TRACK:
-    case RANGE_BIAS:
+    case TX_ARP_X:
+    case TX_ARP_Y:
+    case TX_ARP_Z:
         return "m";
-    case ARP_VEL_RADIAL:
-    case ARP_VEL_IN_TRACK:
-    case ARP_VEL_CROSS_TRACK:
+    case TX_ARP_VEL_X:
+    case TX_ARP_VEL_Y:
+    case TX_ARP_VEL_Z:
         return "m/s";
-    case NUM_PARAMS:
+    case TX_CLOCK_BIAS:
+    case TX_CLOCK_FREQ_SF:
+        return "s";
+    case RX_ARP_X:
+    case RX_ARP_Y:
+    case RX_ARP_Z:
+        return "m";
+    case RX_ARP_VEL_X:
+    case RX_ARP_VEL_Y:
+    case RX_ARP_VEL_Z:
+        return "m/s";
+    case RX_CLOCK_BIAS:
+    case RX_CLOCK_FREQ_SF:
+        return "s";
     default:
-        throw except::InvalidFormatException(Ctxt("Invalid enum value"));
+        throw except::InvalidArgumentException(Ctxt("Invalid enum value"));
     }
 }
 
-int AdjustableParams::group(ParamsEnum param)
+int AdjustableParams::group(ParamsEnum param) const
 {
+    if (type == MONOSTATIC)
+    {
+        switch (param)
+        {
+        case MONO_ARP_X:
+        case MONO_ARP_Y:
+        case MONO_ARP_Z:
+        case MONO_ARP_VEL_X:
+        case MONO_ARP_VEL_Y:
+        case MONO_ARP_VEL_Z:
+            return 0;
+        case MONO_RANGE_BIAS:
+            return 1;
+        default:
+            throw except::InvalidArgumentException(Ctxt("Invalid enum value"));
+        }
+    }
+
     switch (param)
     {
-    case ARP_RADIAL:
-    case ARP_IN_TRACK:
-    case ARP_CROSS_TRACK:
-    case ARP_VEL_RADIAL:
-    case ARP_VEL_IN_TRACK:
-    case ARP_VEL_CROSS_TRACK:
+    case TX_ARP_X:
+    case TX_ARP_Y:
+    case TX_ARP_Z:
+    case TX_ARP_VEL_X:
+    case TX_ARP_VEL_Y:
+    case TX_ARP_VEL_Z:
         return 0;
-    case RANGE_BIAS:
+    case TX_CLOCK_BIAS:
+    case TX_CLOCK_FREQ_SF:
         return 1;
-    case NUM_PARAMS:
+    case RX_ARP_X:
+    case RX_ARP_Y:
+    case RX_ARP_Z:
+    case RX_ARP_VEL_X:
+    case RX_ARP_VEL_Y:
+    case RX_ARP_VEL_Z:
+        return 2;
+    case RX_CLOCK_BIAS:
+    case RX_CLOCK_FREQ_SF:
+        return 3;
     default:
-        return -1;
+        throw except::InvalidArgumentException(Ctxt("Invalid enum value"));
     }
 }
 }

@@ -2,7 +2,7 @@
  * This file is part of six.sicd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sicd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -103,7 +103,7 @@ static auto toComplex_(double A, uint8_t phase)
     return S;
 }
 six::zfloat six::sicd::Utilities::toComplex(uint8_t amplitude, uint8_t phase)
-{   
+{
     // A = input_amplitude(i.e. 0 to 255)
     const double A = amplitude;
     return toComplex_(A, phase);
@@ -221,7 +221,7 @@ class SICD_readerAndConverter final
     const types::RowCol<size_t>& offset;
     six::zfloat* buffer;
     six::Amp8iPhs8iLookup_t lookup;
-    
+
 public:
     SICD_readerAndConverter(six::NITFReadControl& reader, size_t imageNumber,
 			    const types::RowCol<size_t>& offset, const types::RowCol<size_t>& extent,
@@ -339,37 +339,67 @@ scene::ProjectionModel* Utilities::getProjectionModel(
     scene::Errors errors;
     ::getErrors(*data, errors);
 
-    switch ((int)gridType)
+    scene::ProjectionModel* model = nullptr;
+    if (data->collectionInformation->collectType != six::CollectType::BISTATIC)
     {
-    case six::ComplexImageGridType::RGAZIM:
-        return new scene::RangeAzimProjectionModel(
-                data->pfa->polarAnglePoly,
-                data->pfa->spatialFrequencyScaleFactorPoly,
-                geom->getSlantPlaneZ(),
-                data->grid->row->unitVector,
-                data->grid->col->unitVector,
-                data->geoData->scp.ecf,
-                data->position->arpPoly,
-                data->grid->timeCOAPoly,
-                lookDir,
-                errors);
+        switch ((int)gridType)
+        {
+        case six::ComplexImageGridType::RGAZIM:
+            model = new scene::monostatic::RangeAzimProjectionModel(
+                    data->pfa->polarAnglePoly,
+                    data->pfa->spatialFrequencyScaleFactorPoly,
+                    geom->getSlantPlaneZ(),
+                    data->grid->row->unitVector,
+                    data->grid->col->unitVector,
+                    data->geoData->scp.ecf,
+                    data->position->arpPoly,
+                    data->grid->timeCOAPoly,
+                    lookDir,
+                    errors);
+            break;
 
-    case six::ComplexImageGridType::RGZERO:
-        return new scene::RangeZeroProjectionModel(
-                data->rma->inca->timeCAPoly,
-                data->rma->inca->dopplerRateScaleFactorPoly,
-                data->rma->inca->rangeCA,
-                geom->getSlantPlaneZ(),
-                data->grid->row->unitVector,
-                data->grid->col->unitVector,
-                data->geoData->scp.ecf,
-                data->position->arpPoly,
-                data->grid->timeCOAPoly,
-                lookDir,
-                errors);
-    case six::ComplexImageGridType::XRGYCR:
-        // Note: This case has not been tested due to a lack of test data
-        return new scene::XRGYCRProjectionModel(geom->getSlantPlaneZ(),
+        case six::ComplexImageGridType::RGZERO:
+            model = new scene::monostatic::RangeZeroProjectionModel(
+                    data->rma->inca->timeCAPoly,
+                    data->rma->inca->dopplerRateScaleFactorPoly,
+                    data->rma->inca->rangeCA,
+                    geom->getSlantPlaneZ(),
+                    data->grid->row->unitVector,
+                    data->grid->col->unitVector,
+                    data->geoData->scp.ecf,
+                    data->position->arpPoly,
+                    data->grid->timeCOAPoly,
+                    lookDir,
+                    errors);
+            break;
+
+        case six::ComplexImageGridType::XRGYCR:
+            // Note: This case has not been tested due to a lack of test data
+            model = new scene::monostatic::XRGYCRProjectionModel(geom->getSlantPlaneZ(),
+                                                    data->grid->row->unitVector,
+                                                    data->grid->col->unitVector,
+                                                    data->geoData->scp.ecf,
+                                                    data->position->arpPoly,
+                                                    data->grid->timeCOAPoly,
+                                                    lookDir,
+                                                    errors);
+            break;
+
+        case six::ComplexImageGridType::XCTYAT:
+            // Note: This case has not been tested due to a lack of test data
+            model = new scene::monostatic::XCTYATProjectionModel(geom->getSlantPlaneZ(),
+                                                    data->grid->row->unitVector,
+                                                    data->grid->col->unitVector,
+                                                    data->geoData->scp.ecf,
+                                                    data->position->arpPoly,
+                                                    data->grid->timeCOAPoly,
+                                                    lookDir,
+                                                    errors);
+            break;
+
+        case six::ComplexImageGridType::PLANE:
+            // Note: This case has not been tested due to a lack of test data
+            model = new scene::monostatic::PlaneProjectionModel(geom->getSlantPlaneZ(),
                                                 data->grid->row->unitVector,
                                                 data->grid->col->unitVector,
                                                 data->geoData->scp.ecf,
@@ -377,30 +407,83 @@ scene::ProjectionModel* Utilities::getProjectionModel(
                                                 data->grid->timeCOAPoly,
                                                 lookDir,
                                                 errors);
-    case six::ComplexImageGridType::XCTYAT:
-        // Note: This case has not been tested due to a lack of test data
-        return new scene::XCTYATProjectionModel(geom->getSlantPlaneZ(),
-                                                data->grid->row->unitVector,
-                                                data->grid->col->unitVector,
-                                                data->geoData->scp.ecf,
-                                                data->position->arpPoly,
-                                                data->grid->timeCOAPoly,
-                                                lookDir,
-                                                errors);
-    case six::ComplexImageGridType::PLANE:
-        // Note: This case has not been tested due to a lack of test data
-        return new scene::PlaneProjectionModel(geom->getSlantPlaneZ(),
-                                               data->grid->row->unitVector,
-                                               data->grid->col->unitVector,
-                                               data->geoData->scp.ecf,
-                                               data->position->arpPoly,
-                                               data->grid->timeCOAPoly,
-                                               lookDir,
-                                               errors);
-    default:
-        throw except::Exception(
-                Ctxt("Invalid grid type: " + gridType.toString()));
+            break;
+
+        default:
+            throw except::Exception(
+                    Ctxt("Invalid grid type: " + gridType.toString()));
+        }
     }
+    else
+    {
+        // BISTATIC collections
+        throw except::Exception(
+                Ctxt("BISTATIC collections not supported yet"));
+    }
+
+    auto APOs = getAdjustableParams(data);
+    if (APOs)
+    {
+        model->getAdjustableParams() = *APOs;
+    }
+
+    return model;
+}
+
+std::unique_ptr<scene::AdjustableParams>
+Utilities::getAdjustableParams(const ComplexData* data)
+{
+    std::unique_ptr<scene::AdjustableParams> apos;
+
+    if (data->errorStatistics)
+    {
+        if (data->errorStatistics->adjustableParameterOffsets)
+        {
+            const auto& monostatic = *data->errorStatistics->adjustableParameterOffsets;
+
+            apos.reset(new scene::AdjustableParams(scene::AdjustableParams::MONOSTATIC));
+            apos->mParams[0] = monostatic.arpPosSCPCOA[0];
+            apos->mParams[1] = monostatic.arpPosSCPCOA[1];
+            apos->mParams[2] = monostatic.arpPosSCPCOA[2];
+
+            apos->mParams[3] = monostatic.arpVel[0];
+            apos->mParams[4] = monostatic.arpVel[1];
+            apos->mParams[5] = monostatic.arpVel[2];
+
+            apos->mParams[6] = (monostatic.txTimeSCPCOA + monostatic.rcvTimeSCPCOA) *
+                                math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC;
+        }
+        else if (data->errorStatistics->bistaticAdjustableParameterOffsets)
+        {
+            const auto& bistatic = *data->errorStatistics->bistaticAdjustableParameterOffsets;
+
+            apos.reset(new scene::AdjustableParams(scene::AdjustableParams::BISTATIC));
+
+            apos->mParams[0] = bistatic.txPlatform.apcPosSCPCOA[0];
+            apos->mParams[1] = bistatic.txPlatform.apcPosSCPCOA[1];
+            apos->mParams[2] = bistatic.txPlatform.apcPosSCPCOA[2];
+
+            apos->mParams[3] = bistatic.txPlatform.apcVel[0];
+            apos->mParams[4] = bistatic.txPlatform.apcVel[1];
+            apos->mParams[5] = bistatic.txPlatform.apcVel[2];
+
+            apos->mParams[6] = bistatic.txPlatform.timeSCPCOA;
+            apos->mParams[7] = bistatic.txPlatform.clockFreqSF;
+
+            apos->mParams[8] = bistatic.rcvPlatform.apcPosSCPCOA[0];
+            apos->mParams[9] = bistatic.rcvPlatform.apcPosSCPCOA[1];
+            apos->mParams[10] = bistatic.rcvPlatform.apcPosSCPCOA[2];
+
+            apos->mParams[11] = bistatic.rcvPlatform.apcVel[0];
+            apos->mParams[12] = bistatic.rcvPlatform.apcVel[1];
+            apos->mParams[13] = bistatic.rcvPlatform.apcVel[2];
+
+            apos->mParams[14] = bistatic.rcvPlatform.timeSCPCOA;
+            apos->mParams[15] = bistatic.rcvPlatform.clockFreqSF;
+        }
+    }
+
+    return apos;
 }
 
 template<typename TSceneGeometryPtr, typename TProjectionModelPtr>
@@ -764,9 +847,9 @@ void Utilities::getWidebandData(NITFReadControl& reader,
     else if (pixelType == PixelType::RE16I_IM16I)
     {
 
-        // Each pixel is stored as a pair of numbers that represent the real and imaginary 
-        // components. Each component is stored in a 16-bit signed integer in 2's 
-        // complement format (2 bytes per component, 4 bytes per pixel). 
+        // Each pixel is stored as a pair of numbers that represent the real and imaginary
+        // components. Each component is stored in a 16-bit signed integer in 2's
+        // complement format (2 bytes per component, 4 bytes per pixel).
         const size_t elementsPerRow = extent.col * (1 + 1); // "real and imaginary"
         const SICD_readerAndConverter<int16_t> readerAndConverter(reader, imageNumber, offset, extent, elementsPerRow, buffer);
     }
@@ -775,8 +858,8 @@ void Utilities::getWidebandData(NITFReadControl& reader,
         const auto pAmplitudeTable = complexData.imageData->amplitudeTable.get();
 
         // Each pixel is stored as a pair of numbers that represent the amplitude and phase
-        // components. Each component is stored in an 8-bit unsigned integer (1 byte per 
-        // component, 2 bytes per pixel). 
+        // components. Each component is stored in an 8-bit unsigned integer (1 byte per
+        // component, 2 bytes per pixel).
         const size_t elementsPerRow = extent.col * (1 + 1); // "amplitude and phase components."
         const SICD_readerAndConverter<uint8_t> readerAndConverter(reader, imageNumber, offset, extent, elementsPerRow, buffer, pAmplitudeTable);
     }
@@ -872,9 +955,9 @@ void Utilities::getRawData(NITFReadControl& reader,
 
     constexpr size_t imageNumber = 0;
 
-    // Each pixel is stored as a pair of numbers that represent the real and imaginary 
-    // components. Each component is stored in a 16-bit signed integer in 2's 
-    // complement format (2 bytes per component, 4 bytes per pixel). 
+    // Each pixel is stored as a pair of numbers that represent the real and imaginary
+    // components. Each component is stored in a 16-bit signed integer in 2's
+    // complement format (2 bytes per component, 4 bytes per pixel).
     const size_t elementsPerRow = extent.col * (1 + 1); // "real and imaginary"
     SICDreader<int16_t>(reader, imageNumber, offset, extent, elementsPerRow,
         [&](size_t /*elementsPerRow*/, size_t /*row*/, size_t /*rowsToRead*/, const std::vector<int16_t>& tempVector)
@@ -901,14 +984,14 @@ void Utilities::getRawData(NITFReadControl& reader,
     //const auto pAmplitudeTable = complexData.imageData->amplitudeTable.get();
 
     // Each pixel is stored as a pair of numbers that represent the amplitude and phase
-    // components. Each component is stored in an 8-bit unsigned integer (1 byte per 
-    // component, 2 bytes per pixel). 
+    // components. Each component is stored in an 8-bit unsigned integer (1 byte per
+    // component, 2 bytes per pixel).
     SICDreader<AMP8I_PHS8I_t>(reader, imageNumber, offset, extent, extent.col,
         [&](size_t elementsPerRow, size_t /*row*/, size_t rowsToRead, const std::vector<AMP8I_PHS8I_t>& tempVector)
         {
             for (size_t index = 0; index < elementsPerRow * rowsToRead; index++)
             {
-                // "For amplitude and phase components, the amplitude component is  stored first."                
+                // "For amplitude and phase components, the amplitude component is  stored first."
                 buffer.push_back(tempVector[index]);
             }
         });
@@ -1065,7 +1148,7 @@ static void update_for_SICD_130(ComplexData& data)
     data.imageFormation->txRcvPolarizationProc = six::toType<DualPolarizationType>(dualPolarizationType);
 }
 
-static std::unique_ptr<ComplexData> createFakeComplexData_(const std::string& strVersion, 
+static std::unique_ptr<ComplexData> createFakeComplexData_(const std::string& strVersion,
     PixelType pixelType, bool makeAmplitudeTable, const types::RowCol<size_t>* pDims)
 {
     std::unique_ptr<ComplexData> data(std::make_unique<six::sicd::ComplexData>());
@@ -1613,7 +1696,7 @@ std::vector<std::byte> six::sicd::readFromNITF(const fs::path& pathname, const s
     six::sicd::NITFReadComplexXMLControl reader;
     reader.setLogger();
     reader.load(pathname, pSchemaPaths);
-    
+
     // For SICD, there's only one image (container->size() == 1)
     if (reader.getContainer()->size() != 1)
     {

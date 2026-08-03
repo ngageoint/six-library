@@ -2,7 +2,7 @@
  * This file is part of scene-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * scene-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -34,8 +34,6 @@
 
 namespace
 {
-constexpr double EARTH_ROTATION_RATE = 0.000072921150; // Radians / sec
-
 constexpr double DELTA_GP_MAX = 0.0000001;
 
 // TODO: Should this be a static method instead?
@@ -71,6 +69,10 @@ PolyType verboseDerivative(const PolyType& polynomial, const std::string& name)
 
 namespace scene
 {
+ProjectionModel::~ProjectionModel() = default;
+
+namespace monostatic
+{
 ProjectionModel::
 ProjectionModel(const Vector3& slantPlaneNormal,
                 const Vector3& scp,
@@ -84,6 +86,7 @@ ProjectionModel(const Vector3& slantPlaneNormal,
     mARPVelPoly(verboseDerivative(arpPoly, "arpPoly")),
     mTimeCOAPoly(timeCOAPoly),
     mLookDir(lookDir),
+    mAdjustableParams(AdjustableParams::MONOSTATIC),
     mErrors(errors)
 {
     mSlantPlaneNormal.normalize();
@@ -373,10 +376,10 @@ void ProjectionModel::imageToSceneAdjustment(const AdjustableParams& delta,
     // Therefore, we need to convert RIC to ECEF before proceeding
     const math::linear::MatrixMxN<3, 3> ricEcfToEcef =
             getRICtoECEFTransformMatrix(0.0, timeCOA);
-    const Vector3 adjustedARP = mAdjustableParams.getARPVector();
-    const Vector3 deltaARP = delta.getARPVector();
-    const Vector3 adjustedVel = mAdjustableParams.getARPVelocityVector();
-    const Vector3 deltaVel = delta.getARPVelocityVector();
+    const Vector3 adjustedARP = mAdjustableParams.getARPVector(scene::AdjustableParams::MONO);
+    const Vector3 deltaARP = delta.getARPVector(scene::AdjustableParams::MONO);
+    const Vector3 adjustedVel = mAdjustableParams.getARPVelocityVector(scene::AdjustableParams::MONO);
+    const Vector3 deltaVel = delta.getARPVelocityVector(scene::AdjustableParams::MONO);
 
     //Adjustable Parameters are assumed to be in RIC_ECF
     Vector3 arpAddition{};
@@ -411,8 +414,8 @@ void ProjectionModel::imageToSceneAdjustment(const AdjustableParams& delta,
 
     arpCOA = arpCOA + arpAddition;
     velCOA = velCOA + velAddition;
-    r = r + mAdjustableParams[AdjustableParams::RANGE_BIAS] +
-            delta[AdjustableParams::RANGE_BIAS];
+    r = r + mAdjustableParams[AdjustableParams::MONO_RANGE_BIAS] +
+            delta[AdjustableParams::MONO_RANGE_BIAS];
 }
 
 math::linear::MatrixMxN<3, 3> ProjectionModel::getRICtoECEFTransformMatrix(
@@ -486,7 +489,7 @@ math::linear::MatrixMxN<3, 7> ProjectionModel::imageToSceneSensorPartials(
         const Vector3& scenePoint,
         double delta) const
 {
-    AdjustableParams deltaParams; // Initialized to all 0's
+    AdjustableParams deltaParams(getBlankParameters()); // Initialized to all 0's
     math::linear::MatrixMxN<3, 7> jacobian(0.0);
 
     for (size_t idx = 0; idx < 7; ++idx)
@@ -570,7 +573,7 @@ math::linear::MatrixMxN<2, 7> ProjectionModel::sceneToImageSensorPartials(
         const types::RowCol<double>& imageGridPoint,
         double delta) const
 {
-    AdjustableParams deltaParams; // Initialized to all 0's
+    AdjustableParams deltaParams(getBlankParameters()); // Initialized to all 0's
     math::linear::MatrixMxN<2, 7> jacobian(0.0);
 
     for (size_t idx = 0; idx < 7; ++idx)
@@ -1035,5 +1038,10 @@ Vector3 GeodeticProjectionModel::imageGridToECEF(
                         refPt.getLon() + gridPt.col / 3600.0,
                         refPt.getAlt());
     return scene::Utilities::latLonToECEF(lla);
+}
+}
+
+namespace bistatic
+{
 }
 }
