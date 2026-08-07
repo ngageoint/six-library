@@ -634,15 +634,18 @@ public:
 };
 }
 
+
 namespace bistatic
 {
 class SIX_SCENE_API ProjectionModel : public scene::ProjectionModel
 {
 public:
-
     virtual ~ProjectionModel();
 
-    double computeImageTime(const types::RowCol<double> pixel) const override;
+    double computeImageTime(const types::RowCol<double> pixel) const override
+    {
+        return mTimeCOAPoly(pixel.row, pixel.col);
+    }
 
     types::RowCol<double> sceneToImage(const Vector3& scenePoint,
                                        const AdjustableParams& delta,
@@ -737,12 +740,195 @@ public:
 
 public:
     // BISTATIC-specific functions and implementation
-
-    // computeGRP (maybe internal)
     // computeTx/Rcv Pos and Vel (maybe internal)
+    enum { MAX_ITER = 50 };
+
+    // Handle eqs 1 - 5, section 2.5.3 page 30.
+    void computeAPCPosVel(
+        const types::RowCol<double>& imageGridPoint,
+        double& tCOA,
+        double& txCOA,
+        double& rxCOA,
+        Vector3& grpCOA,
+        Vector3& txPosCOA,
+        Vector3& txVelCOA,
+        Vector3& rxPosCOA,
+        Vector3& rxVelCOA) const;
+
+    // 5.3.1 Scene Point Range & Range Rate Parameters (Vol 3. pg 64), works more closely to the doc
+    void computePTRRdotParamsFromDoc(
+        const Vector3& pt,
+        const Vector3& txPosCOA,
+        const Vector3& txVelCOA,
+        const Vector3& rxPosCOA,
+        const Vector3& rxVelCOA,
+        Vector3& bPPT,
+        Vector3& bPDotPT,
+        Vector3& uSPNPT,
+        double& rAvgCOA,
+        double& rDotAvgCOA) const;
+
+    //  5.3.1 Scene Point and Range Rate Parameters
+    void computePTRRdotParams(
+        const types::RowCol<double>& imageGridPoint,
+        const Vector3& pt,
+        double& rAvgCOA,
+        double& rDotAvgCOA) const;
+
+    void computeGroundPlaneXYParams(
+        const Vector3& pt,
+        const Vector3& bpPt,
+        const Vector3& bpDotPt,
+        const Vector3& groundPlaneNormal,
+        Vector3& uGX,
+        Vector3& uGY,
+        math::linear::MatrixMxN<2, 2>& GPXY_RRdot,
+        math::linear::MatrixMxN<2, 2>& RRdot_GPXY) const;
+
+    /*!
+     *  Calculations for section 5.2 in SICD Image Projections:
+     *  R/Rdot Contour Ground Plane Intersection. This is an iterative
+     *  procedure for the bistatic case.
+     */
+    Vector3
+        contourToGroundPlane(double rAvgCOA,
+                             double rDotAvgCOA,
+                             const Vector3& txCOA,
+                             const Vector3& txVelCOA,
+                             const Vector3& rxCOA,
+                             const Vector3& rxVelCOA,
+                             const Vector3& groundPlaneNormal,
+                             const Vector3& groundRefPoint) const;
+
+    /*!
+     * Depends on the projection type
+     */
+    virtual void computeContour(
+                        const types::RowCol<double>& imageGridPoint,
+                        double* rAvgCOA,
+                        double* rDotAvgCOA
+                       ) const = 0;
+
+
+protected:
+    // scene::bistatic::ProjectionModel constructor
+    ProjectionModel(const Vector3& slantPlaneNormal,
+                    const Vector3& scp,
+                    const math::poly::OneD<Vector3>& txPoly,
+                    const math::poly::OneD<Vector3>& rxPoly,
+                    const math::poly::OneD<Vector3>& grpPoly,
+                    const math::poly::TwoD<double>& timeCOAPoly,
+                    int lookDir,
+                    const Errors& errors = Errors());
+
+    // Returns matrix for RIC to ECEF coordinate transform.
+    // Set earthInitialSpin equal to 0 for RIC_ECF
+    math::linear::MatrixMxN<3, 3> getRICtoECEFTransformMatrix(
+            double earthInitialSpin,
+            double timeCOA) const;
+
+    math::linear::MatrixMxN<3, 3> getRICtoECEFTransformMatrix(
+            double earthInitialSpin,
+            const types::RowCol<double>& imageGridPoint) const;
+
+
+    void imageToSceneAdjustment(const AdjustableParams& delta,
+                                 double tCOA,
+                                 double txCOA,
+                                 double rxCOA,
+                                 double& rAvg,
+                                 double& rDotAvg,
+                                 Vector3& txPosCOA,
+                                 Vector3& txVelCOA,
+                                 Vector3& rxPosCOA,
+                                 Vector3& rxVelCOA) const;
+
+protected:
+    Vector3 mSlantPlaneNormal{};
+    Vector3 mImagePlaneNormal{};
+    Vector3 mSCP{};
+    double mScaleFactor = 0.0;
+    math::poly::OneD<Vector3> mGRPPoly;
+    math::poly::OneD<Vector3> mTxPoly;
+    math::poly::OneD<Vector3> mRxPoly;
+    math::poly::OneD<Vector3> mTxVelPoly;
+    math::poly::OneD<Vector3> mRxVelPoly;
+    math::poly::TwoD<double> mTimeCOAPoly;
+    int mLookDir = 0;
+
+    AdjustableParams mAdjustableParams;
+    Errors mErrors;
 };
-}
-}
+
+class SIX_SCENE_API ProjectionModelWithImageVectors : public ProjectionModel
+{
+public:
+    ProjectionModelWithImageVectors(
+        const Vector3& slantPlaneNormal,
+        const Vector3& imagePlaneRowVector,
+        const Vector3& imagePlaneColVector,
+        const Vector3& scp,
+        const math::poly::OneD<Vector3>& txPoly,
+        const math::poly::OneD<Vector3>& rxPoly,
+        const math::poly::OneD<Vector3>& grpPoly,
+        const math::poly::TwoD<double>& timeCOAPoly,
+        int lookDir,
+        const Errors& errors = Errors());
+
+    virtual types::RowCol<double>
+        computeImageCoordinates(const Vector3& imagePlanePoint) const;
+
+    virtual Vector3
+    imageGridToECEF(const types::RowCol<double> gridPt) const;
+
+protected:
+    Vector3 mImagePlaneRowVector;
+    Vector3 mImagePlaneColVector;
+};
+
+class SIX_SCENE_API RangeAzimProjectionModel : public ProjectionModelWithImageVectors
+{
+public:
+    RangeAzimProjectionModel(const math::poly::OneD<double>& polarAnglePoly,
+                             const math::poly::OneD<double>& ksfPoly,
+                             const Vector3& slantPlaneNormal,
+                             const Vector3& imagePlaneRowVector,
+                             const Vector3& imagePlaneColVector,
+                             const Vector3& scp,
+                             const math::poly::OneD<Vector3>& txPoly,
+                             const math::poly::OneD<Vector3>& rxPoly,
+                             const math::poly::OneD<Vector3>& grpPoly,
+                             const math::poly::TwoD<double>& timeCOAPoly,
+                             int lookDir,
+                             const Errors& errors = Errors());
+
+
+    // Vol 3 pg. 43 (2)
+    void computeContour(const types::RowCol<double>& imageGridPoint,
+                        double* rAvgCOA,
+                        double* rDotAvgCOA) const override;
+
+    /* (1)  use  scene::bistatic::ProjectionModel::computeAPCPosVel()
+     *
+     * (2) use scene::bistatic::ProjectionModel::computePTRRdotParams() with SCP as pt
+     * For a PFA bistatic image, compute average range and average range rate to the COA APCs
+     * using the Scene Point Bistatic R/Rdot function defined in Section 5.3.1. pg. 64
+     * Only outputs rAvgCOA and rDotAvgCOA are used in the subsequent processing.
+     *
+     * (3) Compute stages (3) - (8) pg 43-44.
+     */
+
+private:
+    math::poly::OneD<double> mPolarAnglePoly;
+    math::poly::OneD<double> mPolarAnglePolyPrime;
+    math::poly::OneD<double> mKSFPoly;
+    math::poly::OneD<double> mKSFPolyPrime;
+};
+
+
+} //namespace bistatic
+
+} //namespace scene
 
 #endif
 

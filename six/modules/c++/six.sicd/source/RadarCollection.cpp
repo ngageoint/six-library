@@ -488,7 +488,9 @@ double RadarCollection::waveformMax() const
     double derivedMax = -std::numeric_limits<double>::infinity();
     for (size_t ii = 0; ii < waveform.size(); ++ii)
     {
-        if (waveform[ii].get() != nullptr)
+        if (waveform[ii].get() != nullptr &&
+            Init::isDefined(waveform[ii]->txFrequencyStart) &&
+            Init::isDefined(waveform[ii]->txRFBandwidth))
         {
             derivedMax = std::max(derivedMax,
                 waveform[ii]->txFrequencyStart +
@@ -503,7 +505,8 @@ double RadarCollection::waveformMin() const
     double derivedMin = std::numeric_limits<double>::infinity();
     for (size_t ii = 0; ii < waveform.size(); ++ii)
     {
-        if (waveform[ii].get() != nullptr)
+        if (waveform[ii].get() != nullptr &&
+            Init::isDefined(waveform[ii]->txFrequencyStart))
         {
             derivedMin = std::min(derivedMin,
                 waveform[ii]->txFrequencyStart);

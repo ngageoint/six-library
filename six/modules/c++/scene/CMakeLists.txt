@@ -3,3 +3,9 @@ coda_add_module(
     DEPS io-c++ math.poly-c++ math.linear-c++
          polygon-c++ mem-c++ math-c++ sys-c++ str-c++
          except-c++ types-c++ config-c++ std-c++)
+
+coda_add_tests(
+    MODULE_NAME scene
+    DIRECTORY "tests"
+    DEPS six.sicd-c++ six.sidd-c++
+    SOURCES test_scene_sicd.cpp)

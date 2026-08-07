@@ -48,6 +48,7 @@ struct SIX_SCENE_API AdjustableParams
         UNDEFINED
     };
 
+    // Vol. 3 Table 1-3 (pg. 15)
     enum ParamsEnum
     {
         MONO_ARP_X = 0,
@@ -66,7 +67,7 @@ struct SIX_SCENE_API AdjustableParams
         TX_ARP_VEL_X = 3,
         TX_ARP_VEL_Y = 4,
         TX_ARP_VEL_Z = 5,
-        TX_CLOCK_BIAS = 6,
+        TX_TIME_SCP_COA = 6,
         TX_CLOCK_FREQ_SF = 7,
         RX_ARP_X = 8,
         RX_ARP_Y = 9,
@@ -74,7 +75,7 @@ struct SIX_SCENE_API AdjustableParams
         RX_ARP_VEL_X = 11,
         RX_ARP_VEL_Y = 12,
         RX_ARP_VEL_Z = 13,
-        RX_CLOCK_BIAS = 14,
+        RX_TIME_SCP_COA = 14,
         RX_CLOCK_FREQ_SF = 15,
         BISTATIC_NUM_PARAMS = 16,
         BISTATIC_NUM_CORR_GROUPS = 4
@@ -111,7 +112,7 @@ struct SIX_SCENE_API AdjustableParams
         {
             return Vector3(&mParams[TX_ARP_X]);
         }
-        if (type == BISTATIC && scope == BISTATIC_TX)
+        if (type == BISTATIC && scope == BISTATIC_RX)
         {
             return Vector3(&mParams[RX_ARP_X]);
         }
@@ -129,7 +130,7 @@ struct SIX_SCENE_API AdjustableParams
         {
             return Vector3(&mParams[TX_ARP_VEL_X]);
         }
-        if (type == BISTATIC && scope == BISTATIC_TX)
+        if (type == BISTATIC && scope == BISTATIC_RX)
         {
             return Vector3(&mParams[RX_ARP_VEL_X]);
         }

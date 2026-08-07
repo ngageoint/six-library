@@ -55,7 +55,7 @@ std::string AdjustableParams::name(ParamsEnum param) const
     case TX_ARP_VEL_X:     return "Transmit Velocity X";
     case TX_ARP_VEL_Y:     return "Transmit Velocity Y";
     case TX_ARP_VEL_Z:     return "Transmit Velocity Z";
-    case TX_CLOCK_BIAS:    return "Transmit Clock Bias";
+    case TX_TIME_SCP_COA:  return "Transmit Time offset at t=tSCPCOA";
     case TX_CLOCK_FREQ_SF: return "Transmit Clock Frequency Scale Factor";
     case RX_ARP_X:         return "Receive ARP X";
     case RX_ARP_Y:         return "Receive ARP Y";
@@ -63,7 +63,7 @@ std::string AdjustableParams::name(ParamsEnum param) const
     case RX_ARP_VEL_X:     return "Receive Velocity X";
     case RX_ARP_VEL_Y:     return "Receive Velocity Y";
     case RX_ARP_VEL_Z:     return "Receive Velocity Z";
-    case RX_CLOCK_BIAS:    return "Receive Clock Bias";
+    case RX_TIME_SCP_COA:  return "Receive Time offset at t=tSCPCOA";
     case RX_CLOCK_FREQ_SF: return "Receive Clock Frequency Scale Factor";
     default:
         throw except::InvalidArgumentException(Ctxt("Invalid enum value"));
@@ -101,7 +101,7 @@ std::string AdjustableParams::units(ParamsEnum param) const
     case TX_ARP_VEL_Y:
     case TX_ARP_VEL_Z:
         return "m/s";
-    case TX_CLOCK_BIAS:
+    case TX_TIME_SCP_COA:
     case TX_CLOCK_FREQ_SF:
         return "s";
     case RX_ARP_X:
@@ -112,7 +112,7 @@ std::string AdjustableParams::units(ParamsEnum param) const
     case RX_ARP_VEL_Y:
     case RX_ARP_VEL_Z:
         return "m/s";
-    case RX_CLOCK_BIAS:
+    case RX_TIME_SCP_COA:
     case RX_CLOCK_FREQ_SF:
         return "s";
     default:
@@ -149,7 +149,7 @@ int AdjustableParams::group(ParamsEnum param) const
     case TX_ARP_VEL_Y:
     case TX_ARP_VEL_Z:
         return 0;
-    case TX_CLOCK_BIAS:
+    case TX_TIME_SCP_COA:
     case TX_CLOCK_FREQ_SF:
         return 1;
     case RX_ARP_X:
@@ -159,7 +159,7 @@ int AdjustableParams::group(ParamsEnum param) const
     case RX_ARP_VEL_Y:
     case RX_ARP_VEL_Z:
         return 2;
-    case RX_CLOCK_BIAS:
+    case RX_TIME_SCP_COA:
     case RX_CLOCK_FREQ_SF:
         return 3;
     default:

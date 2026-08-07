@@ -414,11 +414,41 @@ scene::ProjectionModel* Utilities::getProjectionModel(
                     Ctxt("Invalid grid type: " + gridType.toString()));
         }
     }
+    else if (data->collectionInformation->collectType == six::CollectType::BISTATIC)
+    {
+        switch ((int)gridType)
+        {
+        case six::ComplexImageGridType::RGAZIM:
+            {
+            // Get the first receive APC polynomial if available
+            const auto& rxPoly = (data->position->rcvAPC && !data->position->rcvAPC->rcvAPCPolys.empty())
+                ? data->position->rcvAPC->rcvAPCPolys[0] // SAM_H: in the future we need to handle multiple rx polys
+                : Init::undefined<PolyXYZ>();
+
+            model = new scene::bistatic::RangeAzimProjectionModel(
+                    data->pfa->polarAnglePoly,
+                    data->pfa->spatialFrequencyScaleFactorPoly,
+                    geom->getSlantPlaneZ(),
+                    data->grid->row->unitVector,
+                    data->grid->col->unitVector,
+                    data->geoData->scp.ecf,
+                    data->position->txAPCPoly,
+                    rxPoly,
+                    data->position->grpPoly,
+                    data->grid->timeCOAPoly,
+                    lookDir,
+                    errors);
+            }
+            break;
+
+        default:
+            throw except::Exception(
+                    Ctxt("Invalid grid type: " + gridType.toString()));
+        }
+    }
     else
     {
-        // BISTATIC collections
-        throw except::Exception(
-                Ctxt("BISTATIC collections not supported yet"));
+        throw except::Exception(Ctxt("Unknown collection type"));
     }
 
     auto APOs = getAdjustableParams(data);

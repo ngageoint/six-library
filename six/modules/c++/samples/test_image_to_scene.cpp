@@ -2,7 +2,7 @@
  * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -146,21 +146,41 @@ int main(int argc, char** argv)
 
         const scene::LatLonAlt latLon2(ecefToLLA.transform(groundPt2));
 
+        // Try it at a different elevation
+        const scene::Vector3 groundPt3 =
+                projection->imageToScene(imagePt, 31.0);
+
+        const scene::LatLonAlt latLon3(ecefToLLA.transform(groundPt3));
+
         // These two better be pretty close
         std::cout << "Method 1:         " << latLon1
                   << "\nMethod 2:         " << latLon2
+                  << "\n31 meter :         " << latLon3
                   << std::endl;
 
         if (haveHeight)
         {
             // Now call imageToScene() with the requested height
-            const scene::Vector3 groundPt3 =
+            const scene::Vector3 groundPt4 =
                     projection->imageToScene(imagePt, height);
 
-            const scene::LatLonAlt latLon3(ecefToLLA.transform(groundPt3));
+            const scene::LatLonAlt latLon4(ecefToLLA.transform(groundPt4));
 
-            std::cout << "Requested height: " << latLon3 << std::endl;
+            std::cout << "Requested height: " << latLon4 << std::endl;
         }
+
+
+        // test sceneToImage
+        double timeSCPCOA = 0.0;
+
+        // Call sceneToImage using the SCP reference position
+        types::RowCol<double> imageSCP_pix = projection->sceneToImage(
+            geom->getReferencePosition(),
+            &timeSCPCOA
+        );
+
+        std::cout << "Image SCP Point: " << imageSCP_pix.row << ", "
+                  << imageSCP_pix.col << std::endl;
 
         return 0;
     }
