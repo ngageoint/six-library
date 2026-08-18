@@ -954,6 +954,7 @@ void ComplexXMLParser::parseImageDataFromXML(
         imageData->amplitudeTable.reset(new AmplitudeTable());
 
         AmplitudeTable& ampTable = *imageData->amplitudeTable;
+        std::set<int> seen;
         for (const auto& it : ampsXML)
         {
             xml::lite::Attributes atts = it->getAttributes();
@@ -966,8 +967,14 @@ void ComplexXMLParser::parseImageDataFromXML(
                             "Unable to parse ampTable value - invalid index: " +
                             std::to_string(index)));
                 }
+                else if (seen.count(index))
+                {
+                    throw except::Exception(Ctxt(
+                            "Duplicate value for index " + std::to_string(index)));
+                }
                 else
                 {
+                    seen.insert(index);
                     parseDouble(it, *reinterpret_cast<double*>(ampTable[static_cast<size_t>(index)]));
                 }
             }

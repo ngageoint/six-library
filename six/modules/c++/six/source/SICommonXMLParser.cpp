@@ -173,6 +173,7 @@ void SICommonXMLParser::parsePoly(const xml::lite::Element* polyXML,
     assert(polyXML != nullptr);
 
     std::vector<XMLElem> coeffsXML;
+    std::set<size_t> seen;
     polyXML->getElementsByTagName("Coef", coeffsXML);
 
     for (size_t ii = 0; ii < coeffsXML.size(); ++ii)
@@ -185,6 +186,12 @@ void SICommonXMLParser::parsePoly(const xml::lite::Element* polyXML,
             throw except::Exception(Ctxt(
                     "Order " + std::to_string(orderIdx) + " is out of bounds"));
         }
+        if (seen.count(orderIdx))
+        {
+            throw except::Exception(Ctxt(
+                    "Duplicate value for exponent " + std::to_string(orderIdx)));
+        }
+        seen.insert(orderIdx);
         parseDouble(coeffsXML[ii], polyXYZ[orderIdx][xyzIdx]);
     }
 }
@@ -370,9 +377,16 @@ void SICommonXMLParser::parsePoly1D(const xml::lite::Element* polyXML, Poly1D& p
     std::vector < XMLElem > coeffsXML;
     polyXML->getElementsByTagName("Coef", coeffsXML);
 
+    std::set<size_t> seen;
     for (const auto element : coeffsXML)
     {
         const auto exp1 = str::toType<int>(element->getAttributes().getValue("exponent1"));
+        if (seen.count(exp1))
+        {
+            throw except::Exception(Ctxt(
+                    "Duplicate value for exponent " + std::to_string(exp1)));
+        }
+        seen.insert(exp1);
         parseDouble(element, p1D[gsl::narrow<size_t>(exp1)]);
     }
     poly1D = p1D;
@@ -387,10 +401,17 @@ void SICommonXMLParser::parsePoly2D(const xml::lite::Element* polyXML, Poly2D& p
     std::vector < XMLElem > coeffsXML;
     polyXML->getElementsByTagName("Coef", coeffsXML);
 
+    std::set<std::pair<size_t,size_t>> seen;
     for (const auto element : coeffsXML)
     {
         const auto exp1 = str::toType<int>(element->getAttributes().getValue("exponent1"));
         const auto exp2 = str::toType<int>(element->getAttributes().getValue("exponent2"));
+        if (seen.count(std::make_pair(exp1, exp2)))
+        {
+            throw except::Exception(Ctxt(
+                    "Duplicate value for exponent " + std::to_string(exp1) + "," + std::to_string(exp2)));
+        }
+        seen.insert(std::make_pair(exp1, exp2));
         parseDouble(element, p2D[gsl::narrow<size_t>(exp1)][exp2]);
     }
     poly2D = p2D;
@@ -1487,7 +1508,7 @@ void SICommonXMLParser::parseCollectionInformationFromXML(
     element = getOptional(collectionInfoXML, "InformationSecurityMarking");
     if (element)
     {
-        parseString(element, *collInfo->informationSecurityMarking);
+        collInfo->informationSecurityMarking = element->getCharacterData();
     }
 
     std::vector < XMLElem > countryCodeXML;
