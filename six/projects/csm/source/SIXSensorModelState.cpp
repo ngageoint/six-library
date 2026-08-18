@@ -60,10 +60,10 @@ namespace CSM
 SIXSensorModelState::SIXSensorModelState() : mOverrideSensorCovariance(false)
 {
     std::fill_n(mAdjustableTypes,
-                static_cast<size_t>(MONOSTATIC_NUM_PARAMS),
+                static_cast<size_t>(MAX_NUM_PARAMS),
                 csm::param::REAL);
     std::fill_n(mAdjustableValues,
-                static_cast<size_t>(MONOSTATIC_NUM_PARAMS),
+                static_cast<size_t>(MAX_NUM_PARAMS),
                 0.0);
 }
 
@@ -72,10 +72,10 @@ SIXSensorModelState::SIXSensorModelState(const std::string& stateString,
     mOverrideSensorCovariance(false)
 {
     std::fill_n(mAdjustableTypes,
-                static_cast<size_t>(MONOSTATIC_NUM_PARAMS),
+                static_cast<size_t>(MAX_NUM_PARAMS),
                 csm::param::REAL);
     std::fill_n(mAdjustableValues,
-                static_cast<size_t>(MONOSTATIC_NUM_PARAMS),
+                static_cast<size_t>(MAX_NUM_PARAMS),
                 0.0);
 
     remainder = initializeFromString(stateString);
@@ -88,11 +88,11 @@ std::string SIXSensorModelState::initializeFromString(
 
     while (true)
     {
-        if (remainder.rfind(ADJ_PARAMS_TAG, 0) == 0)
+        if (startsWith(remainder, ADJ_PARAMS_TAG))
         {
             remainder = remainder.substr(ADJ_PARAMS_TAG.length());
             for (size_t paramIdx = 0;
-                 paramIdx < MONOSTATIC_NUM_PARAMS;
+                 paramIdx < MAX_NUM_PARAMS;
                  paramIdx++)
             {
                 if (startsWith(remainder, NONE_TAG))
@@ -115,6 +115,13 @@ std::string SIXSensorModelState::initializeFromString(
                     remainder = remainder.substr(FIXED_TAG.length());
                     mAdjustableTypes[paramIdx] = csm::param::Type::FIXED;
                 }
+                else if (startsWith(remainder, " "))
+                {
+                    // Allow fewer than the maximum number of parameters to be
+                    // present in the state string.  This accommodates older
+                    // files that have only 7 present.
+                    break;
+                }
                 else
                     throw csm::Error(csm::Error::INVALID_SENSOR_MODEL_STATE,
                                      "Invalid sensor model state: unrecognized "
@@ -130,7 +137,7 @@ std::string SIXSensorModelState::initializeFromString(
             }
             consumePrefix(remainder, " ");
         }
-        else if (remainder.rfind(IID_TAG, 0) == 0)
+        else if (startsWith(remainder, IID_TAG))
         {
             remainder = remainder.substr(IID_TAG.length());
             size_t consumed = 0;
@@ -145,28 +152,41 @@ std::string SIXSensorModelState::initializeFromString(
 
             consumePrefix(remainder, " ");
         }
-        else if (remainder.rfind(COV_TAG, 0) == 0)
+        else if (startsWith(remainder, COV_TAG))
         {
             mOverrideSensorCovariance = true;
             remainder = remainder.substr(COV_TAG.length());
-            for (size_t idx1 = 0; idx1 < MONOSTATIC_NUM_PARAMS;
-                 idx1++)
+            std::vector<double> terms;
+            for (size_t idx = 0; idx < MAX_NUM_PARAMS * MAX_NUM_PARAMS; idx++)
             {
-                for (size_t idx2 = 0;
-                     idx2 < MONOSTATIC_NUM_PARAMS;
-                     idx2++)
+                if (startsWith(remainder, " "))
+                    break;
+
+                size_t consumed = 0;
+                // TODO: catch std::invalid_argument?
+                terms.push_back(std::stod(remainder, &consumed));
+                remainder = remainder.substr(consumed);
+                consumePrefix(remainder, ",");
+            }
+
+            const size_t dim = (int)sqrt(terms.size());
+            if (terms.size() != dim * dim)
+                throw csm::Error(csm::Error::INVALID_SENSOR_MODEL_STATE,
+                                "Invalid sensor model state: invalid cov count",
+                                "SICDSensorModel::replaceModelStateImpl");
+
+            mSensorCovariance.scale(0);
+            size_t idx = 0;
+            for (size_t idx1 = 0; idx1 < dim; idx1++)
+            {
+                for (size_t idx2 = 0; idx2 < dim; idx2++)
                 {
-                    size_t consumed = 0;
-                    // TODO: catch std::invalid_argument?
-                    mSensorCovariance(idx1, idx2) =
-                            std::stod(remainder, &consumed);
-                    remainder = remainder.substr(consumed);
-                    consumePrefix(remainder, ",");
+                    mSensorCovariance(idx1, idx2) = terms[idx++];
                 }
             }
             consumePrefix(remainder, " ");
         }
-        else if (remainder.rfind("<", 0) == 0)
+        else if (startsWith(remainder, "<"))
         {
             return remainder;
         }
@@ -182,7 +202,7 @@ std::string SIXSensorModelState::initializeFromString(
 std::string SIXSensorModelState::toString() const
 {
     std::string adj_params;
-    for (size_t paramIdx = 0; paramIdx < MONOSTATIC_NUM_PARAMS;
+    for (size_t paramIdx = 0; paramIdx < MAX_NUM_PARAMS;
          paramIdx++)
     {
         switch (mAdjustableTypes[paramIdx])
@@ -204,9 +224,9 @@ std::string SIXSensorModelState::toString() const
     }
 
     std::string cov;
-    for (size_t idx1 = 0; idx1 < MONOSTATIC_NUM_PARAMS; idx1++)
+    for (size_t idx1 = 0; idx1 < MAX_NUM_PARAMS; idx1++)
     {
-        for (size_t idx2 = 0; idx2 < MONOSTATIC_NUM_PARAMS;
+        for (size_t idx2 = 0; idx2 < MAX_NUM_PARAMS;
              idx2++)
         {
             cov += FmtX("%.18g,", mSensorCovariance(idx1, idx2));

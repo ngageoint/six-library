@@ -145,6 +145,27 @@ void matrixCondition(const math::linear::MatrixMxN<N, N>& m,
     cond = std::abs(eigsVec[eigsVec.size() - 1] / eigsVec[0]);
     posDefinite = eigsVec[eigsVec.size() - 1] > 0;
 }
+
+template <long unsigned int N, long unsigned int M>
+math::linear::MatrixMxN<N,N> subsetMatrix(const math::linear::MatrixMxN<M,M>& input)
+{
+    if (M < N)
+        throw csm::Error(csm::Error::ILLEGAL_MATH_OPERATION,
+                "Matrix input smaller than output",
+                " SIXSensorModel::getParameterName");
+
+    math::linear::MatrixMxN<N,N> output;
+    for (size_t idx1 = 0; idx1 < N; idx1++)
+    {
+        for (size_t idx2 = 0; idx2 < N; idx2++)
+        {
+            output[idx1][idx2] = input[idx1][idx2];
+        }
+    }
+
+    return output;
+}
+
 }
 
 namespace six
@@ -171,9 +192,9 @@ std::string SIXSensorModel::getModelState() const
     modelState.setDatasetName(getImageIdentifier());
 
     modelState.setOverrideSensorCovariance(true);
-    for (size_t idx1 = 0; idx1 < getNumSensorModelParameters(); idx1++)
+    for (size_t idx1 = 0; idx1 < getNumParameters(); idx1++)
     {
-        for (size_t idx2 = 0; idx2 < getNumSensorModelParameters(); idx2++)
+        for (size_t idx2 = 0; idx2 < getNumParameters(); idx2++)
         {
             modelState.setSensorCovariance(idx1,
                                            idx2,
@@ -786,6 +807,7 @@ csm::ImageCoordCovar SIXSensorModel::groundToImage(
         const scene::Vector3 scenePt(toVector3(groundPt));
         types::RowCol<double> pixelPt(fromPixel(imagePt));
         auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
+        auto sensorCovarMono = subsetMatrix<7,MAX_NUM_PARAMS>(mSensorCovariance);
         // m^2
         // NOTE: See mSensorCovariance member variable definition in header
         //       for why we're not computing the sensor covariance for this
@@ -800,7 +822,7 @@ csm::ImageCoordCovar SIXSensorModel::groundToImage(
         const math::linear::MatrixMxN<2, 2> errorCovar =
                 unmodeledCovar +
                 (imagePartials * userCovar * imagePartials.transpose()) +
-                (sensorPartials * mSensorCovariance *
+                (sensorPartials * sensorCovarMono *
                  sensorPartials.transpose());
         csm::ImageCoordCovar csmErrorCovar;
         types::RowCol<double> ss = getSampleSpacing();
@@ -1301,7 +1323,7 @@ DataType SIXSensorModel::getDataType(const csm::Des& des)
 
 void SIXSensorModel::reinitialize(SIXSensorModelState& state)
 {
-    for (size_t idx = 0; idx < getNumSensorModelParameters(); idx++)
+    for (size_t idx = 0; idx < state.MAX_NUM_PARAMS; idx++)
     {
         mProjection->getAdjustableParams().mParams[idx] =
                 state.getAdjustableValue(idx);
@@ -1324,8 +1346,9 @@ void SIXSensorModel::reinitialize(SIXSensorModelState& state)
         // NOTE: See member variable definition in header for why we're doing
         // this
         auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
-        mSensorCovariance = monoProj->getErrorCovariance(
-                mGeometry->getReferencePosition());
+        mSensorCovariance.scale(0);
+        mSensorCovariance.addInPlace(monoProj->getErrorCovariance(
+                mGeometry->getReferencePosition()), 0, 0);
 
         // If no covariance matrix is available due to lack of error statistics,
         // or if any diagonal values are 0, use nominal values.  This will allow

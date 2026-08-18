@@ -386,9 +386,9 @@ void SIDDPolySensorModel::reinitialize(SIXSensorModelState& modelState)
     // Force sensor covariance override, and force values to 0, so adjustable
     // parameters get disabled and the user can't see or change them
     modelState.setOverrideSensorCovariance(true);
-    for (size_t idx1 = 0; idx1 < MONOSTATIC_NUM_PARAMS; idx1++)
+    for (size_t idx1 = 0; idx1 < MAX_NUM_PARAMS; idx1++)
     {
-        for (size_t idx2 = 0; idx2 < MONOSTATIC_NUM_PARAMS;
+        for (size_t idx2 = 0; idx2 < MAX_NUM_PARAMS;
              idx2++)
         {
             modelState.setSensorCovariance(idx1, idx2, 0.0);

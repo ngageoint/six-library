@@ -36,7 +36,7 @@ class SIXSensorModelState
 {
 public:
 
-    static constexpr size_t MONOSTATIC_NUM_PARAMS = 7;
+    static constexpr size_t MAX_NUM_PARAMS = 16;
 
     /**
      * Construct an empty sensor state object
@@ -117,15 +117,15 @@ public:
 protected:
     std::string initializeFromString(const std::string& stateString);
 
-    csm::param::Type mAdjustableTypes[MONOSTATIC_NUM_PARAMS];
+    csm::param::Type mAdjustableTypes[MAX_NUM_PARAMS];
 
-    double mAdjustableValues[MONOSTATIC_NUM_PARAMS];
+    double mAdjustableValues[MAX_NUM_PARAMS];
 
     std::string mDatasetName;
 
     bool mOverrideSensorCovariance;
 
-    math::linear::MatrixMxN<7, 7> mSensorCovariance;
+    math::linear::MatrixMxN<MAX_NUM_PARAMS, MAX_NUM_PARAMS> mSensorCovariance;
 };
 }
 }

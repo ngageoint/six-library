@@ -47,7 +47,7 @@ class SIXSensorModel : public csm::RasterGM
 public:
     static const char FAMILY[];
 
-    static constexpr size_t MONOSTATIC_NUM_PARAMS = SIXSensorModelState::MONOSTATIC_NUM_PARAMS;
+    static constexpr size_t MAX_NUM_PARAMS = SIXSensorModelState::MAX_NUM_PARAMS;
 
     SIXSensorModel();
 
@@ -567,7 +567,7 @@ public: // RasterGM methods
     static
     size_t getNumSensorModelParameters()
     {
-        return static_cast<size_t>(MONOSTATIC_NUM_PARAMS);
+        return static_cast<size_t>(MAX_NUM_PARAMS);
     }
 
     static
@@ -675,7 +675,7 @@ protected:
     std::vector<std::string> mSchemaDirs;
     std::unique_ptr<const scene::SceneGeometry> mGeometry;
     std::unique_ptr<scene::ProjectionModel> mProjection;
-    csm::param::Type mAdjustableTypes[MONOSTATIC_NUM_PARAMS];
+    csm::param::Type mAdjustableTypes[MAX_NUM_PARAMS];
 
     // NOTE: This is computed just at the SCP once each time a new SICD is
     //       loaded rather than being recomputed for each ground point (which
@@ -687,7 +687,7 @@ protected:
     //       solution would be to increase the number of adjustable parameters
     //       and the covariance matrix size to 9 and not fold in the
     //       tropo/iono error covariance into the ephemeric error covariance.
-    math::linear::MatrixMxN<7, 7> mSensorCovariance;
+    math::linear::MatrixMxN<MAX_NUM_PARAMS, MAX_NUM_PARAMS> mSensorCovariance;
 };
 }
 }
