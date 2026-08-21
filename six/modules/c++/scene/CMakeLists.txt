@@ -9,3 +9,9 @@ coda_add_tests(
     DIRECTORY "tests"
     DEPS six.sicd-c++ six.sidd-c++
     SOURCES test_scene_sicd.cpp)
+
+coda_add_tests(
+    MODULE_NAME scene
+    DIRECTORY "unittests"
+    DEPS six.sicd-c++
+    UNITTEST)

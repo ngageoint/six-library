@@ -186,15 +186,18 @@ public:
             const types::RowCol<double>& imageGridPoint,
             double height,
             const Vector3& scenePoint,
-            double delta = 0.0001) const = 0;
+            double delta = 0.0001) const;
 
     // Same as above but computes scene point via imageToScene()
     virtual
     math::linear::MatrixMxN<3, 2> imageToScenePartials(
             const types::RowCol<double>& imageGridPoint,
             double height,
-            double delta = 0.0001) const = 0;
-
+            double delta = 0.0001) const
+    {
+        const Vector3 scenePt = imageToScene(imageGridPoint, height);
+        return imageToScenePartials(imageGridPoint, height, scenePt, delta);
+    }
     /*
      * Computes partial derivative for imageToScene() w.r.t. height
      */
@@ -203,14 +206,18 @@ public:
             const types::RowCol<double>& imageGridPoint,
             double height,
             const Vector3& scenePoint,
-            double delta = 0.0001) const = 0;
+            double delta = 0.0001) const;
 
     // Same as above but computes scene point via imageToScene()
     virtual
     math::linear::MatrixMxN<3, 1> imageToSceneHeightPartial(
             const types::RowCol<double>& imageGridPoint,
             double height,
-            double delta = 0.0001) const = 0;
+            double delta = 0.0001) const
+    {
+        const Vector3 scenePt = imageToScene(imageGridPoint, height);
+        return imageToSceneHeightPartial(imageGridPoint, height, scenePt, delta);
+    }
 
     /*!
      * Computes partials for sceneToImage() (row and col)
@@ -219,13 +226,18 @@ public:
     math::linear::MatrixMxN<2, 3> sceneToImagePartials(
             const Vector3& scenePoint,
             const types::RowCol<double>& imageGridPoint,
-            double delta = 0.0001) const = 0;
+            double delta = 0.0001) const;
 
     // Same as above but computes image grid point via sceneToImage()
     virtual
     math::linear::MatrixMxN<2, 3> sceneToImagePartials(
             const Vector3& scenePoint,
-            double delta = 0.0001) const = 0;
+            double delta = 0.0001) const
+    {
+        const types::RowCol<double> imagePt = sceneToImage(scenePoint);
+        return sceneToImagePartials(scenePoint, imagePt, delta);
+    }
+
 
     virtual
     math::linear::MatrixMxN<2, 2> getUnmodeledErrorCovariance(
@@ -276,63 +288,15 @@ public:
                          const AdjustableParams& delta,
                          double* oTimeCOA = nullptr) const override;
 
-    Vector3 imageToScene(const types::RowCol<double>& imageGridPoint,
-                         const Vector3& groundRefPoint,
-                         const Vector3& groundPlaneNormal,
-                         double* oTimeCOA = nullptr) const override
-    {
-        return imageToScene(imageGridPoint,
-                            groundRefPoint,
-                            groundPlaneNormal,
-                            getBlankParameters(),
-                            oTimeCOA);
-    }
-
+    using scene::ProjectionModel::imageToScene;
     Vector3 imageToScene(const types::RowCol<double>& imageGridPoint,
                          double height,
                          const AdjustableParams& delta,
                          double heightThreshold = 1.0,
                          size_t maxNumIters = 3) const override;
 
-    Vector3 imageToScene(const types::RowCol<double>& imageGridPoint,
-                         double height) const override
-    {
-        return imageToScene(imageGridPoint, height, getBlankParameters());
-    }
-
     math::linear::MatrixMxN<2, 2> slantToImagePartials(
             const types::RowCol<double>& imageGridPoint,
-            double delta = 0.0001) const override;
-
-    math::linear::MatrixMxN<3, 2> imageToScenePartials(
-            const types::RowCol<double>& imageGridPoint,
-            double height,
-            const Vector3& scenePoint,
-            double delta = 0.0001) const override;
-
-    math::linear::MatrixMxN<3, 2> imageToScenePartials(
-            const types::RowCol<double>& imageGridPoint,
-            double height,
-            double delta = 0.0001) const override;
-
-    math::linear::MatrixMxN<3, 1> imageToSceneHeightPartial(
-            const types::RowCol<double>& imageGridPoint,
-            double height,
-            const Vector3& scenePoint,
-            double delta = 0.0001) const override;
-
-    math::linear::MatrixMxN<3, 1> imageToSceneHeightPartial(
-            const types::RowCol<double>& imageGridPoint,
-            double height,
-            double delta = 0.0001) const override;
-
-    math::linear::MatrixMxN<2, 3> sceneToImagePartials(
-            const Vector3& scenePoint,
-            const types::RowCol<double>& imageGridPoint,
-            double delta = 0.0001) const override;
-
-    math::linear::MatrixMxN<2, 3> sceneToImagePartials(
-            const Vector3& scenePoint,
             double delta = 0.0001) const override;
 
     math::linear::MatrixMxN<2, 2> getUnmodeledErrorCovariance(
@@ -657,6 +621,8 @@ public:
         return sceneToImage(scenePoint, getBlankParameters(), oTimeCOA);
     }
 
+    using scene::ProjectionModel::imageToScene;
+
     Vector3 imageToScene(const types::RowCol<double>& imageGridPoint,
                          const Vector3& groundRefPoint,
                          const Vector3& groundPlaneNormal,
@@ -664,62 +630,13 @@ public:
                          double* oTimeCOA = nullptr) const override;
 
     Vector3 imageToScene(const types::RowCol<double>& imageGridPoint,
-                         const Vector3& groundRefPoint,
-                         const Vector3& groundPlaneNormal,
-                         double* oTimeCOA = nullptr) const override
-    {
-        return imageToScene(imageGridPoint,
-                            groundRefPoint,
-                            groundPlaneNormal,
-                            getBlankParameters(),
-                            oTimeCOA);
-    }
-
-    Vector3 imageToScene(const types::RowCol<double>& imageGridPoint,
                          double height,
                          const AdjustableParams& delta,
                          double heightThreshold = 1.0,
                          size_t maxNumIters = 3) const override;
 
-    Vector3 imageToScene(const types::RowCol<double>& imageGridPoint,
-                         double height) const override
-    {
-        return imageToScene(imageGridPoint, height, getBlankParameters());
-    }
-
     math::linear::MatrixMxN<2, 2> slantToImagePartials(
             const types::RowCol<double>& imageGridPoint,
-            double delta = 0.0001) const override;
-
-    math::linear::MatrixMxN<3, 2> imageToScenePartials(
-            const types::RowCol<double>& imageGridPoint,
-            double height,
-            const Vector3& scenePoint,
-            double delta = 0.0001) const override;
-
-    math::linear::MatrixMxN<3, 2> imageToScenePartials(
-            const types::RowCol<double>& imageGridPoint,
-            double height,
-            double delta = 0.0001) const override;
-
-    math::linear::MatrixMxN<3, 1> imageToSceneHeightPartial(
-            const types::RowCol<double>& imageGridPoint,
-            double height,
-            const Vector3& scenePoint,
-            double delta = 0.0001) const override;
-
-    math::linear::MatrixMxN<3, 1> imageToSceneHeightPartial(
-            const types::RowCol<double>& imageGridPoint,
-            double height,
-            double delta = 0.0001) const override;
-
-    math::linear::MatrixMxN<2, 3> sceneToImagePartials(
-            const Vector3& scenePoint,
-            const types::RowCol<double>& imageGridPoint,
-            double delta = 0.0001) const override;
-
-    math::linear::MatrixMxN<2, 3> sceneToImagePartials(
-            const Vector3& scenePoint,
             double delta = 0.0001) const override;
 
     math::linear::MatrixMxN<2, 2> getUnmodeledErrorCovariance(

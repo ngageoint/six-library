@@ -72,6 +72,64 @@ namespace scene
 {
 ProjectionModel::~ProjectionModel() = default;
 
+math::linear::MatrixMxN<3, 2> ProjectionModel::imageToScenePartials(
+        const types::RowCol<double>& imageGridPoint,
+        double height,
+        const Vector3& scenePoint,
+        double delta) const
+{
+    types::RowCol<double> imageGridPointDelta(imageGridPoint.row + delta,
+                                              imageGridPoint.col);
+    Vector3 scenePointDelta = imageToScene(imageGridPointDelta, height);
+    scenePointDelta = (scenePointDelta - scenePoint) * (1 / delta);
+    math::linear::MatrixMxN<3, 2> jacobian(0.0);
+    jacobian.col(0, scenePointDelta.matrix());
+
+    imageGridPointDelta.row = imageGridPoint.row;
+    imageGridPointDelta.col = imageGridPoint.col + delta;
+    scenePointDelta = imageToScene(imageGridPointDelta, height);
+    scenePointDelta = (scenePointDelta - scenePoint) * (1 / delta);
+    jacobian.col(1, scenePointDelta.matrix());
+
+    return jacobian;
+}
+
+math::linear::MatrixMxN<3, 1> ProjectionModel::imageToSceneHeightPartial(
+        const types::RowCol<double>& imageGridPoint,
+        double height,
+        const Vector3& scenePoint,
+        double delta) const
+{
+    const double deltaHeight = height + delta;
+    const Vector3 scenePointDelta = imageToScene(imageGridPoint, deltaHeight);
+
+    const math::linear::MatrixMxN<3, 1> jacobian =
+            ((scenePointDelta - scenePoint) * (1.0 / delta)).matrix();
+    return jacobian;
+}
+
+math::linear::MatrixMxN<2, 3> ProjectionModel::sceneToImagePartials(
+        const Vector3& scenePoint,
+        const types::RowCol<double>& imageGridPoint,
+        double delta) const
+{
+    math::linear::MatrixMxN<2,3,double> jacobian(0.0);
+
+    for (size_t idx = 0; idx < 3; ++idx)
+    {
+        Vector3 scenePointDelta = scenePoint;
+        scenePointDelta[idx] = scenePointDelta[idx] + delta;
+        types::RowCol<double> imageGridPointDelta =
+                sceneToImage(scenePointDelta);
+        jacobian(0, idx) =
+                (imageGridPointDelta.row - imageGridPoint.row) * (1 / delta);
+        jacobian(1, idx) =
+                (imageGridPointDelta.col - imageGridPoint.col) * (1 / delta);
+    }
+
+    return jacobian;
+}
+
 namespace monostatic
 {
 ProjectionModel::
@@ -515,60 +573,6 @@ math::linear::MatrixMxN<3, 7> ProjectionModel::imageToSceneSensorPartials(
     return imageToSceneSensorPartials(imageGridPoint, height, scenePt, delta);
 }
 
-math::linear::MatrixMxN<3, 2> ProjectionModel::imageToScenePartials(
-        const types::RowCol<double>& imageGridPoint,
-        double height,
-        const Vector3& scenePoint,
-        double delta) const
-{
-    types::RowCol<double> imageGridPointDelta(imageGridPoint.row + delta,
-                                              imageGridPoint.col);
-    Vector3 scenePointDelta = imageToScene(imageGridPointDelta, height);
-    scenePointDelta = (scenePointDelta - scenePoint) * (1 / delta);
-    math::linear::MatrixMxN<3, 2> jacobian(0.0);
-    jacobian.col(0, scenePointDelta.matrix());
-
-    imageGridPointDelta.row = imageGridPoint.row;
-    imageGridPointDelta.col = imageGridPoint.col + delta;
-    scenePointDelta = imageToScene(imageGridPointDelta, height);
-    scenePointDelta = (scenePointDelta - scenePoint) * (1 / delta);
-    jacobian.col(1, scenePointDelta.matrix());
-
-    return jacobian;
-}
-
-math::linear::MatrixMxN<3, 2> ProjectionModel::imageToScenePartials(
-        const types::RowCol<double>& imageGridPoint,
-        double height,
-        double delta) const
-{
-    const Vector3 scenePt = imageToScene(imageGridPoint, height);
-    return imageToScenePartials(imageGridPoint, height, scenePt, delta);
-}
-
-math::linear::MatrixMxN<3, 1> ProjectionModel::imageToSceneHeightPartial(
-        const types::RowCol<double>& imageGridPoint,
-        double height,
-        const Vector3& scenePoint,
-        double delta) const
-{
-    const double deltaHeight = height + delta;
-    const Vector3 scenePointDelta = imageToScene(imageGridPoint, deltaHeight);
-
-    const math::linear::MatrixMxN<3, 1> jacobian =
-            ((scenePointDelta - scenePoint) * (1.0 / delta)).matrix();
-    return jacobian;
-}
-
-math::linear::MatrixMxN<3, 1> ProjectionModel::imageToSceneHeightPartial(
-        const types::RowCol<double>& imageGridPoint,
-        double height,
-        double delta) const
-{
-    const Vector3 scenePt = imageToScene(imageGridPoint, height);
-    return imageToSceneHeightPartial(imageGridPoint, height, scenePt, delta);
-}
-
 math::linear::MatrixMxN<2, 7> ProjectionModel::sceneToImageSensorPartials(
         const Vector3& scenePoint,
         const types::RowCol<double>& imageGridPoint,
@@ -598,36 +602,6 @@ math::linear::MatrixMxN<2, 7> ProjectionModel::sceneToImageSensorPartials(
 {
     const types::RowCol<double> imagePt = sceneToImage(scenePoint);
     return sceneToImageSensorPartials(scenePoint, imagePt, delta);
-}
-
-math::linear::MatrixMxN<2, 3> ProjectionModel::sceneToImagePartials(
-        const Vector3& scenePoint,
-        const types::RowCol<double>& imageGridPoint,
-        double delta) const
-{
-    math::linear::MatrixMxN<2,3,double> jacobian(0.0);
-
-    for (size_t idx = 0; idx < 3; ++idx)
-    {
-        Vector3 scenePointDelta = scenePoint;
-        scenePointDelta[idx] = scenePointDelta[idx] + delta;
-        types::RowCol<double> imageGridPointDelta =
-                sceneToImage(scenePointDelta);
-        jacobian(0, idx) =
-                (imageGridPointDelta.row - imageGridPoint.row) * (1 / delta);
-        jacobian(1, idx) =
-                (imageGridPointDelta.col - imageGridPoint.col) * (1 / delta);
-    }
-
-    return jacobian;
-}
-
-math::linear::MatrixMxN<2, 3> ProjectionModel::sceneToImagePartials(
-        const Vector3& scenePoint,
-        double delta) const
-{
-    const types::RowCol<double> imagePt = sceneToImage(scenePoint);
-    return sceneToImagePartials(scenePoint, imagePt, delta);
 }
 
 math::linear::MatrixMxN<7, 7> ProjectionModel::getErrorCovariance(
@@ -1694,45 +1668,7 @@ Vector3 ProjectionModel::contourToGroundPlane(
 ProjectionModel::~ProjectionModel() = default;
 
 math::linear::MatrixMxN<2, 2> ProjectionModel::slantToImagePartials(
-    const types::RowCol<double>& /*imageGridPoint*/, double /*elevation*/) const
-{
-    return {};
-}
-
-math::linear::MatrixMxN<3, 2> ProjectionModel::imageToScenePartials(
-    const types::RowCol<double>& /*imageGridPoint*/, double /*elevation*/,
-    const Vector3& /*groundRefPoint*/, double /*tCOA*/) const
-{
-    return {};
-}
-
-math::linear::MatrixMxN<3, 2> ProjectionModel::imageToScenePartials(
-    const types::RowCol<double>& /*imageGridPoint*/, double /*elevation*/, double /*tCOA*/) const
-{
-    return {};
-}
-
-math::linear::MatrixMxN<3, 1> ProjectionModel::imageToSceneHeightPartial(
-    const types::RowCol<double>& /*imageGridPoint*/, double /*elevation*/,
-    const Vector3& /*groundRefPoint*/, double /*tCOA*/) const
-{
-    return {};
-}
-
-math::linear::MatrixMxN<3, 1> ProjectionModel::imageToSceneHeightPartial(
-    const types::RowCol<double>& /*imageGridPoint*/, double /*elevation*/, double /*tCOA*/) const
-{
-    return {};
-}
-
-math::linear::MatrixMxN<2, 3> ProjectionModel::sceneToImagePartials(
-    const Vector3& /*scenePoint*/, const types::RowCol<double>& /*imageGridPoint*/, double /*delta*/) const
-{
-    return {};
-}
-
-math::linear::MatrixMxN<2, 3> ProjectionModel::sceneToImagePartials(
-    const Vector3& /*scenePoint*/, double /*delta*/) const
+    const types::RowCol<double>& /*imageGridPoint*/, double /*delta*/) const
 {
     return {};
 }
