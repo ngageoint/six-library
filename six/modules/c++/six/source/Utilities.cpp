@@ -2,7 +2,7 @@
  * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2025, Arka Group, L.P.
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -85,6 +85,50 @@ void getSensorCovariance(const six::PosVelError& error,
         assign(sensorCovar, 2, 3, error.p3 * error.v1 * corrCoefs.p3v1);
         assign(sensorCovar, 2, 4, error.p3 * error.v2 * corrCoefs.p3v2);
         assign(sensorCovar, 2, 5, error.p3 * error.v3 * corrCoefs.p3v3);
+    }
+}
+
+// (Table 3-12 Vol 1. pg 65)
+void getBistaticSensorCovariance(const six::BistaticPosVelError& posVelError,
+                                  const six::BistaticRadarSensor& radarSensor,
+                                  math::linear::MatrixMxN<16, 16>& sensorCovar)
+{
+    // Map Transmit Position/Velocity Covariance (6x6 block)
+    // TxAPC position & velocity error covariance matrix.
+    for (int i = 0; i < 6; ++i)
+    {
+        for (int j = 0; j < 6; ++j)
+        {
+            sensorCovar(i, j) = posVelError.txPVCov(i, j);
+        }
+    }
+
+    // RcvAPC position & velocity error covariance matrix.
+    for (int i = 0; i < 6; ++i)
+    {
+        for (int j = 0; j < 6; ++j)
+        {
+            sensorCovar(i + 6, j + 6) = posVelError.rcvPVCov(i, j);
+        }
+    }
+
+    // Tx PV error/ Rcv PV error cross covariance matrix.
+    for (int i = 0; i < 6; ++i)
+    {
+        for (int j = 0; j < 6; ++j)
+        {
+            sensorCovar(i, j + 6) = posVelError.txRcvPVXCov(i, j);
+            sensorCovar(i + 6, j) = posVelError.txRcvPVXCov(j, i); // symmetric matrix
+        }
+    }
+
+    // Transmit & receive timing error covariance matrix.
+    for (int i = 0; i < 4; ++i)
+    {
+        for (int j = 0; j < 4; ++j)
+        {
+            sensorCovar(i + 12, j + 12) = radarSensor.txRcvTimeFreq(i, j);
+        }
     }
 }
 }
@@ -824,6 +868,52 @@ void six::getErrors(const ErrorStatistics* errorStats,
             }
         }
 
+        // 12.4.2 APOs Not Applied w/ Component Statistics (Vol 3. pg 144)
+        else if (const auto bistaticComponents = errorStats->bistaticComponents.get())
+        {
+            // If bistaticComponents exists, the sub-fields are required. No if-statements needed
+
+            // (Table 3-12 Vol 1. pg 65)
+            // Position & Velocity Error statistics for transmit and receive platforms.
+            const auto& posVelError = bistaticComponents->posVelError;
+            errors.mFrameType = posVelError.rcvFrame;
+
+            const auto& radarSensor = bistaticComponents->radarSensor;
+
+            getBistaticSensorCovariance(posVelError,
+                                        radarSensor,
+                                        errors.mBistaticSensorErrorCovar);
+
+
+            // Handle optional decorrelation parameters if target fields exist:
+            // SAMH these don't exist in our data so we can't test
+            if (radarSensor.txRcvTimeFreqDecorr.get())
+            {
+                const auto& decorr = *radarSensor.txRcvTimeFreqDecorr;
+                errors.mTxTimeCorrCoefZero = decorr.txTimeDecorr.corrCoefZero;
+                errors.mTxTimeDecorrRate = decorr.txTimeDecorr.decorrRate;
+                errors.mTxClockFreqCorrCoefZero = decorr.txClockFreqDecorr.corrCoefZero;
+                errors.mTxClockFreqDecorrRate = decorr.txClockFreqDecorr.decorrRate;
+                errors.mRcvTimeCorrCoefZero = decorr.rcvTimeDecorr.corrCoefZero;
+                errors.mRcvTimeDecorrRate = decorr.rcvTimeDecorr.decorrRate;
+                errors.mRcvClockFreqCorrCoefZero = decorr.rcvClockFreqDecorr.corrCoefZero;
+                errors.mRcvClockFreqDecorrRate = decorr.rcvClockFreqDecorr.decorrRate;
+            }
+
+            // (Table 3-12 Vol 1. pg 67)
+            // Atmospheric delay compensation error statistics. For spaceborne sensors,
+            // the atmospheric delay estimate includes the tropospheric delay
+            // and the ionospheric delay estimates.
+            const auto& atmos = bistaticComponents->atmosphericError;
+            errors.mBistaticAtmosphericErrorCovar(0, 0) = math::square(atmos.rcvSCP);
+            errors.mBistaticAtmosphericErrorCovar(1, 1) = math::square(atmos.txSCP);
+            double crossTerm = atmos.rcvSCP * atmos.txSCP * atmos.txRcvCC;
+            errors.mBistaticAtmosphericErrorCovar(0, 1) = crossTerm;
+            errors.mBistaticAtmosphericErrorCovar(1, 0) = crossTerm;
+        }
+
+        // Composite projection error statistics for the Scene Center Point for a Monostatic image.
+        // Errors in the SCP COA slant plane. (Table 3-12 Vol 1. pg 61)
         if (const auto compositeSCP = errorStats->compositeSCP.get())
         {
             if (compositeSCP->scpType == CompositeSCP::RG_AZ)
@@ -837,7 +927,18 @@ void six::getErrors(const ErrorStatistics* errorStats,
                 unmodeledErrorCovar(0, 1) = unmodeledErrorCovar(1, 0) = corr * (composite.rg * composite.az);
             }
         }
-        else if (has_value(errorStats->unmodeled))
+
+        // Composite projection error statistics for the SCP for a Bistatic image. (Table 3-12 Vol 1. pg 61)
+        if (const auto bistaticCompositeSCP = errorStats->bistaticCompositeSCP.get())
+        {
+            const auto& bSCP = *bistaticCompositeSCP;
+            auto& bistaticCompositeErrorCovar = errors.mBistaticCompositeErrorCovar;
+            bistaticCompositeErrorCovar(0, 0) = math::square(bSCP.rAvg);
+            bistaticCompositeErrorCovar(1, 1) = math::square(bSCP.rdotAvg);
+            bistaticCompositeErrorCovar(0, 1) = bistaticCompositeErrorCovar(1, 0) = bSCP.rAvgRdotAvg * (bSCP.rAvg * bSCP.rdotAvg);
+        }
+
+        if (has_value(errorStats->unmodeled))
         {
             const auto& unmodeled = value(errorStats->unmodeled);
 

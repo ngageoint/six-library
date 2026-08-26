@@ -34,8 +34,36 @@
 #include <scene/Errors.h>
 #include <scene/Exports.h>
 
+using math::linear::MatrixMxN;
+
 namespace scene
 {
+
+// Naming format: m_{SUPERSCRIPT}_{SUBSCRIPT}
+// Table 11-2 set (Vol 3 pg 113)
+struct SlantPlaneSensitivityMatrices
+{
+    math::linear::MatrixMxN<2, 3> m_SPXY_PT;
+    math::linear::MatrixMxN<2, 2> m_SPXY_GPXY;
+    math::linear::MatrixMxN<2, 2> m_GPXY_SPXY;
+    math::linear::MatrixMxN<3, 2> m_PT_GPXY;
+    math::linear::MatrixMxN<3, 1> m_PT_HAE;
+    math::linear::MatrixMxN<2, 2> m_RRdot_SPXY;
+    math::linear::MatrixMxN<2, 2> m_SPXY_RRdot;
+};
+
+// Table 11-3 set (Vol 3 pg 116)
+struct ImageLocationSensitivityMatrices
+{
+    math::linear::MatrixMxN<2, 3> m_IL_PT;
+    math::linear::MatrixMxN<2, 2> m_GPXY_IL;
+    math::linear::MatrixMxN<2, 2> m_SPXY_IL;
+    math::linear::MatrixMxN<2, 2> m_IL_SPXY;
+    math::linear::MatrixMxN<2, 2> m_RRdot_IL;
+    math::linear::MatrixMxN<2, 2> m_IL_RRdot;
+};
+
+
 class SIX_SCENE_API ProjectionModel
 {
 public:
@@ -258,6 +286,67 @@ public:
     virtual
     AdjustableParams getBlankParameters() const = 0;
 
+    // 12.2 Projection Sensitivity Parameters (1) and (2) SICD Vol 3. IPDD pg 136
+
+    virtual SlantPlaneSensitivityMatrices computeSlantPlaneSensitivityMatrices(
+            const Vector3& pt0,
+            const Vector3& u_gpn0) const = 0;
+
+    virtual SlantPlaneSensitivityMatrices computeSlantPlaneSensitivityMatrices() const = 0;
+
+    virtual ImageLocationSensitivityMatrices computeImageLocationSensitivityMatrices(
+            const Vector3& pt0,
+            const Vector3& u_gpn0) const = 0;
+
+    virtual ImageLocationSensitivityMatrices computeImageLocationSensitivityMatrices() const = 0;
+
+
+    // Error statistics
+    // 12.4.1 APOs Not Applied w/ SCP Composite Statistics  (Vol 3 pg 144)
+    virtual math::linear::MatrixMxN<2, 2> computeCompositeErrorNoApo() const
+    {
+        math::linear::MatrixMxN<2, 2> res;
+        res(0, 0) = 0.0;
+        res(0, 1) = 0.0;
+        res(1, 0) = 0.0;
+        res(1, 1) = 0.0;
+        return res;
+    }
+
+    // 12.4.2 APOs Not Applied w/ SCP Component Statistics  (Vol 3 pg 144)
+    virtual math::linear::MatrixMxN<2, 2> computeComponentErrorNoApo() const
+    {
+        math::linear::MatrixMxN<2, 2> res;
+        res(0, 0) = 0.0;
+        res(0, 1) = 0.0;
+        res(1, 0) = 0.0;
+        res(1, 1) = 0.0;
+        return res;
+    }
+
+    // 12.4.3 APOs Applied w/ APO Composite Statistics (Vol 3 pg 147)
+    virtual math::linear::MatrixMxN<2, 2> computeCompositeErrorApo(const Vector3&) const
+    {
+        math::linear::MatrixMxN<2, 2> res;
+        res(0, 0) = 0.0;
+        res(0, 1) = 0.0;
+        res(1, 0) = 0.0;
+        res(1, 1) = 0.0;
+        return res;
+    }
+
+    // 12.4.4 APOs Applied w/ SCP Component Statistics (Vol 3 pg 147)
+    virtual math::linear::MatrixMxN<2, 2> computeComponentErrorApo(const Vector3&) const
+    {
+        math::linear::MatrixMxN<2, 2> res;
+        res(0, 0) = 0.0;
+        res(0, 1) = 0.0;
+        res(1, 0) = 0.0;
+        res(1, 1) = 0.0;
+        return res;
+    }
+
+
 protected:
     enum { MAX_ITER = 50 };
 
@@ -277,8 +366,17 @@ protected:
     int mLookDir = 0;
 };
 
+
 namespace monostatic
 {
+// Table 11-4 (Vol 3 pg 122)
+struct PVTSensitivityMatrices
+{
+    math::linear::MatrixMxN<2, 3> m_RRdot_delta_ARP;
+    math::linear::MatrixMxN<2, 3> m_RRdot_delta_VARP;
+    math::linear::MatrixMxN<2, 2> m_RRdot_clk_SF;
+};
+
 class SIX_SCENE_API ProjectionModel : public scene::ProjectionModel
 {
 public:
@@ -309,6 +407,20 @@ public:
 
     math::linear::MatrixMxN<2, 2> getUnmodeledErrorCovariance(
             const types::RowCol<double>& imageGridPoint) const override;
+
+    SlantPlaneSensitivityMatrices computeSlantPlaneSensitivityMatrices(
+            const Vector3& pt0,
+            const Vector3& u_gpn0) const override;
+
+    SlantPlaneSensitivityMatrices computeSlantPlaneSensitivityMatrices() const override;
+
+    ImageLocationSensitivityMatrices computeImageLocationSensitivityMatrices(
+            const Vector3& pt0,
+            const Vector3& u_gpn0) const override;
+
+    ImageLocationSensitivityMatrices computeImageLocationSensitivityMatrices() const override;
+
+    PVTSensitivityMatrices computePVTSensitivityMatrices(const Vector3& pt0) const;
 
     AdjustableParams& getAdjustableParams() override
     {
@@ -603,6 +715,17 @@ public:
 
 namespace bistatic
 {
+// Table 11-5 (Vol 3 pg 124)
+struct PVTSensitivityMatrices
+{
+    math::linear::MatrixMxN<2, 3> m_RRdot_delta_Xmt;
+    math::linear::MatrixMxN<2, 3> m_RRdot_delta_VXmt;
+    math::linear::MatrixMxN<2, 2> m_RRdot_XTF;
+    math::linear::MatrixMxN<2, 3> m_RRdot_delta_Rcv;
+    math::linear::MatrixMxN<2, 3> m_RRdot_delta_VRcv;
+    math::linear::MatrixMxN<2, 2> m_RRdot_RTF;
+};
+
 class SIX_SCENE_API ProjectionModel : public scene::ProjectionModel
 {
 public:
@@ -633,6 +756,20 @@ public:
 
     math::linear::MatrixMxN<2, 2> getUnmodeledErrorCovariance(
             const types::RowCol<double>& imageGridPoint) const override;
+
+    SlantPlaneSensitivityMatrices computeSlantPlaneSensitivityMatrices(
+            const Vector3& pt0,
+            const Vector3& u_gpn0) const override;
+
+    SlantPlaneSensitivityMatrices computeSlantPlaneSensitivityMatrices() const override;
+
+    ImageLocationSensitivityMatrices computeImageLocationSensitivityMatrices(
+            const Vector3& pt0,
+            const Vector3& u_gpn0) const override;
+
+    ImageLocationSensitivityMatrices computeImageLocationSensitivityMatrices() const override;
+
+    PVTSensitivityMatrices computePVTSensitivityMatrices(const Vector3& pt0) const;
 
     AdjustableParams& getAdjustableParams() override;
 
@@ -706,6 +843,24 @@ public:
                              const Vector3& rxVelCOA,
                              const Vector3& groundPlaneNormal,
                              const Vector3& groundRefPoint) const;
+
+    // Error statistics
+
+    // 12.4.1 APOs Not Applied w/ SCP Composite Statistics  (Vol 3 pg 144)
+    math::linear::MatrixMxN<2, 2> computeCompositeErrorNoApo() const override;
+
+    // 12.4.2 APOs Not Applied w/ SCP Component Statistics  (Vol 3 pg 144)
+    math::linear::MatrixMxN<2, 2> computeComponentErrorNoApo() const override;
+//        const Vector3& il0) const override;  SAMH do we need an input? 
+
+    // 12.4.3 APOs Applied w/ APO Composite Statistics (Vol 3 pg 147)
+    math::linear::MatrixMxN<2, 2> computeCompositeErrorApo(
+        const Vector3& il0) const override;
+
+    // 12.4.4 APOs Applied w/ SCP Component Statistics (Vol 3 pg 147)
+    math::linear::MatrixMxN<2, 2> computeComponentErrorApo(
+        const Vector3& il0) const override;
+
 
     /*!
      * Depends on the projection type
@@ -827,10 +982,8 @@ private:
     math::poly::OneD<double> mKSFPolyPrime;
 };
 
-
 } //namespace bistatic
 
 } //namespace scene
 
 #endif
-

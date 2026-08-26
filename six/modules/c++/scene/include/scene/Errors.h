@@ -2,7 +2,7 @@
  * This file is part of scene-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * scene-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -46,6 +46,23 @@ struct SIX_SCENE_API Errors
     double mRangeCorrCoefZero = 0.0;
     double mRangeDecorrRate = 0.0;
     double mClkSF = 0.0;
+
+    // Bistatic error covariances (Vol 1. Table 3-12 pg 65)
+    math::linear::MatrixMxN<16, 16> mBistaticSensorErrorCovar = 0.0;
+    math::linear::MatrixMxN<2, 2> mBistaticAtmosphericErrorCovar = 0.0;
+    math::linear::MatrixMxN<2, 2> mBistaticCompositeErrorCovar = 0.0; // SAMH this is different from unModeled somehow
+
+    // SAMH we can't test these yet, not included in bistatic_small.sicd
+    // Bistatic time/frequency decorrelation parameters (Vol 1 Table 3-12 pg 66)
+    double mTxTimeCorrCoefZero = 0.0;
+    double mTxTimeDecorrRate = 0.0;
+    double mTxClockFreqCorrCoefZero = 0.0;
+    double mTxClockFreqDecorrRate = 0.0;
+    double mRcvTimeCorrCoefZero = 0.0;
+    double mRcvTimeDecorrRate = 0.0;
+    double mRcvClockFreqCorrCoefZero = 0.0;
+    double mRcvClockFreqDecorrRate = 0.0;
+
 };
 }
 

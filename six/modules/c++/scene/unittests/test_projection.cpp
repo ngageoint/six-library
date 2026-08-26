@@ -296,7 +296,7 @@ TEST_CASE(testBistaticSceneToImage)
 }
 
 
-TEST_CASE(testMonostaticSensitivity)
+TEST_CASE(testMonostaticPartials)
 {
     const std::string sicdName = "example-sicd-1.3.0.xml";
     const scene::Vector3 scp({6378137., 0., 0.});
@@ -324,7 +324,7 @@ TEST_CASE(testMonostaticSensitivity)
     TEST_ASSERT_EQ_MATRIX(i2shp, i2shp_expected, tol);
 }
 
-TEST_CASE(testBistaticSensitivity)
+TEST_CASE(testBistaticPartials)
 {
     const std::string sicdName = "example-sicd-1.5.xml";
     const scene::Vector3 scp({6378137., 0., 0.});
@@ -353,28 +353,125 @@ TEST_CASE(testBistaticSensitivity)
 }
 
 
-TEST_CASE(testMonostaticSensorSensitivity)
+TEST_CASE(testMonostaticSensitivity)
 {
     const std::string sicdName = "example-sicd-1.3.0.xml";
     const scene::Vector3 scp({6378137., 0., 0.});
+
+    scene::Vector3 gpn = scp;
+    gpn.normalize();
 
     std::unique_ptr<scene::ProjectionModel> proj;
     std::unique_ptr<scene::SceneGeometry> geom;
     buildProjectionModel(sicdName, proj, geom);
 
+    auto spsm = proj->computeSlantPlaneSensitivityMatrices();
+    auto ilsm = proj->computeImageLocationSensitivityMatrices(scp, gpn);
+
     auto projMono = dynamic_cast<scene::monostatic::ProjectionModel*>(proj.get());
-
-    auto i2ssp = projMono->imageToSceneSensorPartials({0., 0.}, 0.);
-    auto s2isp = projMono->sceneToImageSensorPartials(scp);
-
-    //constexpr double tol = 0.001;
+    auto pvsm = projMono->computePVTSensitivityMatrices(scp);
 
     // Values calculated in a python script that uses sarkit
-    const math::linear::MatrixMxN<3,1> i2shp_expected({-0.500041, -0.557153, -0.662981, 0.0573512, 0.0638513, 0.0760951, -1.31596e+06, 0.0618181, 0.741288, -0.66857, -88.3227, -98.3332, -117.189, 31.1163});
+    const math::linear::MatrixMxN<2,3> M_SPXY_PT({0.50000024588668, 0.55667026200228, 0.6634138779944, -0.061796546920854, -0.74115819214831, 0.6684801575216});
+    const math::linear::MatrixMxN<2,2> M_SPXY_GPXY({0.86602526182165, 0, 0.035678276393903, 0.99745087467114});
+    const math::linear::MatrixMxN<2,2> M_GPXY_SPXY({1.154700727663, 0, -0.041303018283867, 1.0025556399755});
+    const math::linear::MatrixMxN<3,2> M_PT_GPXY({-0, 0, 0.64278755660239, -0.76604448766187, 0.76604448766187, 0.64278755660239});
+    const math::linear::MatrixMxN<3,1> MIL_PT_HAE({1, -0.4343936800155, -0.38917817486853});
+    const math::linear::MatrixMxN<2,2> M_RRdot_SPXY({-1, -0, 1.742107424518e-19, -0.0056619541511473});
+    const math::linear::MatrixMxN<2,2> M_SPXY_RRdot({-1, -0, -3.0768660042311e-17, -176.61746692127});
+    const math::linear::MatrixMxN<2,3> M_IL_PT({-0.50004133526519, -0.55715266367729, -0.66298100978333, 0.061818134444811, 0.74128846989257, -0.66857010168357});
+    const math::linear::MatrixMxN<2,2> M_GPXY_IL({-1.1546985369298, -0.00074978772087622, 0.041279237975887, -1.0023704407229});
+    const math::linear::MatrixMxN<2,2> M_SPXY_IL({-0.99999810276975, -0.00064933510728249, -2.3641527412014e-05, -0.99984202397711});
+    const math::linear::MatrixMxN<2,2> M_IL_SPXY({-1.0000019125876, 0.0006494389449744, 2.3645308020228e-05, -1.0001580163394});
+    const math::linear::MatrixMxN<2,2> M_RRdot_IL({0.99999810276975, 0.00064933510728249, 1.3385724426974e-07, 0.0056610596981488});
+    const math::linear::MatrixMxN<2,2> M_IL_RRdot({1.0000019125876, -0.1147022613814, -2.3645308020197e-05, 176.64537536687});
+    const math::linear::MatrixMxN<2,3> M_RRdot_delta_ARP({-0.50000024588668, -0.55667026200228, -0.6634138779944, 0.0003498892153651, 0.004196403702691, -0.0037849040028391});
+    const math::linear::MatrixMxN<2,3> M_RRdot_delta_VARP({-0, -0, -0, -0.50000024588668, -0.55667026200228, -0.6634138779944});
+    const math::linear::MatrixMxN<2,1> M_RRdot_CLK_SF({-1315959.057564});
 
-    (void)testName;
-    //TEST_ASSERT_EQ_MATRIX(i2ssp, i2shp_expected, tol);  // TODO: not working yet
-    //TEST_ASSERT_EQ_MATRIX(s2isp, s2ihp_expected, tol);  // TODO: not implemented in the sarkit script yet
+    constexpr double tol = 0.001;
+
+    TEST_ASSERT_EQ_MATRIX(spsm.m_SPXY_PT, M_SPXY_PT, tol);
+    TEST_ASSERT_EQ_MATRIX(spsm.m_SPXY_GPXY, M_SPXY_GPXY, tol);
+    TEST_ASSERT_EQ_MATRIX(spsm.m_GPXY_SPXY, M_GPXY_SPXY, tol);
+    TEST_ASSERT_EQ_MATRIX(spsm.m_PT_GPXY, M_PT_GPXY, tol);
+    TEST_ASSERT_EQ_MATRIX(spsm.m_PT_HAE, MIL_PT_HAE, tol);
+    TEST_ASSERT_EQ_MATRIX(spsm.m_RRdot_SPXY, M_RRdot_SPXY, tol);
+    TEST_ASSERT_EQ_MATRIX(spsm.m_SPXY_RRdot, M_SPXY_RRdot, tol);
+
+    TEST_ASSERT_EQ_MATRIX(ilsm.m_IL_PT, M_IL_PT, tol);
+    TEST_ASSERT_EQ_MATRIX(ilsm.m_GPXY_IL, M_GPXY_IL, tol);
+    TEST_ASSERT_EQ_MATRIX(ilsm.m_SPXY_IL, M_SPXY_IL, tol);
+    TEST_ASSERT_EQ_MATRIX(ilsm.m_IL_SPXY, M_IL_SPXY, tol);
+    TEST_ASSERT_EQ_MATRIX(ilsm.m_RRdot_IL, M_RRdot_IL, tol);
+    TEST_ASSERT_EQ_MATRIX(ilsm.m_IL_RRdot, M_IL_RRdot, tol);
+
+    TEST_ASSERT_EQ_MATRIX(pvsm.m_RRdot_delta_ARP, M_RRdot_delta_ARP, tol);
+    TEST_ASSERT_EQ_MATRIX(pvsm.m_RRdot_delta_VARP, M_RRdot_delta_VARP, tol);
+    TEST_ASSERT_EQ_MATRIX(pvsm.m_RRdot_clk_SF, M_RRdot_CLK_SF, tol);
+}
+
+TEST_CASE(testBistaticSensitivity)
+{
+    const std::string sicdName = "example-sicd-1.5.xml";
+    const scene::Vector3 scp({6378137., 0., 0.});
+
+    scene::Vector3 gpn = scp;
+    gpn.normalize();
+
+    std::unique_ptr<scene::ProjectionModel> proj;
+    std::unique_ptr<scene::SceneGeometry> geom;
+    buildProjectionModel(sicdName, proj, geom);
+
+    auto spsm = proj->computeSlantPlaneSensitivityMatrices();
+    auto ilsm = proj->computeImageLocationSensitivityMatrices(scp, gpn);
+
+    auto projBist = dynamic_cast<scene::bistatic::ProjectionModel*>(proj.get());
+    auto pvsm = projBist->computePVTSensitivityMatrices(scp);
+
+    // Values calculated in a python script that uses sarkit
+    const math::linear::MatrixMxN<2,3> M_SPXY_PT({0.75772850950122, 0.12444371421126, -0.64059446444874, -0.032822079964235, 0.98767404764502, 0.15304472116123});
+    const math::linear::MatrixMxN<2,2> M_SPXY_GPXY({0.65256992413769, 0, 0.038111204347784, 0.99873432261537});
+    const math::linear::MatrixMxN<2,2> M_GPXY_SPXY({1.5324028322657, 0, -0.058475728891208, 1.001267281354});
+    const math::linear::MatrixMxN<3,2> M_PT_GPXY({0, -0, 0.19069790011499, 0.98164877165498, -0.98164877165498, 0.19069790011499});
+    const math::linear::MatrixMxN<3,1> MIL_PT_HAE({1, -0.1456717798134, 1.1545534861934});
+    const math::linear::MatrixMxN<2,2> M_RRdot_SPXY({-0.97207962129161, -0, -0.00030869324504787, -0.010908484724174});
+    const math::linear::MatrixMxN<2,2> M_SPXY_RRdot({-1.0287223166671, -0, 0.029111250390386, -91.671760586866});
+    const math::linear::MatrixMxN<2,3> M_IL_PT({-0.75773652738308, -0.12444503112768, 0.64060124286516, 0.032841501281521, -0.98768141595825, -0.15306247232896});
+    const math::linear::MatrixMxN<2,2> M_GPXY_IL({-1.532386617354, 1.8351909141937e-10, 0.058449908329507, -1.0012566363386});
+    const math::linear::MatrixMxN<2,2> M_SPXY_IL({-0.99998941863628, 1.1975903956535e-10, -2.5169911385449e-05, -0.99998936845074});
+    const math::linear::MatrixMxN<2,2> M_IL_SPXY({-1.0000105814757, -1.1976158004386e-10, 2.517044532108e-05, -1.0000106316623});
+    const math::linear::MatrixMxN<2,2> M_RRdot_IL({0.97206933536357, -1.1641532182693e-10, 0.00030896454424623, 0.010908368750045});
+    const math::linear::MatrixMxN<2,2> M_IL_RRdot({1.0287332020638, 1.0978754893285e-08, -0.029137453290191, 91.672735210066});
+    const math::linear::MatrixMxN<2,3> M_RRdot_delta_Rcv({-0.38302054884795, 0.05579767891188, 0.31651521004252, 0.00098913968439251, -0.0060671439788449, 0.002266536816195});
+    const math::linear::MatrixMxN<2,3> M_RRdot_delta_VRcv({-0.0007337589499505, 0.00010689255814395, 0.00060635354646821, -0.38301865393632, 0.055786055981444, 0.31651955208547});
+    const math::linear::MatrixMxN<2,3> M_RRdot_delta_Xmt({-0.35355189370984, -0.17676687749448, 0.30619361436032, -0.00086500619895025, -0.0047452982163201, -0.0037382756351074});
+    const math::linear::MatrixMxN<2,3> M_RRdot_delta_VXmt({0.0007271671007414, 0.00036356489698303, -0.00062976306104205, -0.35355011461019, -0.17675711761253, 0.30620130305073});
+    const math::linear::MatrixMxN<2,2> M_RRdot_RTF({149896229, -287158.74363242, 0, -149896229});
+    const math::linear::MatrixMxN<2,2> M_RRdot_XTF({-149896228.98635, -308298.74819863, -88.601328227288, 149896229});
+
+    constexpr double tol = 0.001;
+
+    TEST_ASSERT_EQ_MATRIX(spsm.m_SPXY_PT, M_SPXY_PT, tol);
+    TEST_ASSERT_EQ_MATRIX(spsm.m_SPXY_GPXY, M_SPXY_GPXY, tol);
+    TEST_ASSERT_EQ_MATRIX(spsm.m_GPXY_SPXY, M_GPXY_SPXY, tol);
+    TEST_ASSERT_EQ_MATRIX(spsm.m_PT_GPXY, M_PT_GPXY, tol);
+    TEST_ASSERT_EQ_MATRIX(spsm.m_PT_HAE, MIL_PT_HAE, tol);
+    TEST_ASSERT_EQ_MATRIX(spsm.m_RRdot_SPXY, M_RRdot_SPXY, tol);
+    TEST_ASSERT_EQ_MATRIX(spsm.m_SPXY_RRdot, M_SPXY_RRdot, tol);
+
+    TEST_ASSERT_EQ_MATRIX(ilsm.m_IL_PT, M_IL_PT, tol);
+    TEST_ASSERT_EQ_MATRIX(ilsm.m_GPXY_IL, M_GPXY_IL, tol);
+    TEST_ASSERT_EQ_MATRIX(ilsm.m_SPXY_IL, M_SPXY_IL, tol);
+    TEST_ASSERT_EQ_MATRIX(ilsm.m_IL_SPXY, M_IL_SPXY, tol);
+    TEST_ASSERT_EQ_MATRIX(ilsm.m_RRdot_IL, M_RRdot_IL, tol);
+    TEST_ASSERT_EQ_MATRIX(ilsm.m_IL_RRdot, M_IL_RRdot, tol);
+
+    TEST_ASSERT_EQ_MATRIX(pvsm.m_RRdot_delta_Rcv, M_RRdot_delta_Rcv, tol);
+    TEST_ASSERT_EQ_MATRIX(pvsm.m_RRdot_delta_VRcv, M_RRdot_delta_VRcv, tol);
+    TEST_ASSERT_EQ_MATRIX(pvsm.m_RRdot_delta_Xmt, M_RRdot_delta_Xmt, tol);
+    TEST_ASSERT_EQ_MATRIX(pvsm.m_RRdot_RTF, M_RRdot_RTF, tol);
+    TEST_ASSERT_EQ_MATRIX(pvsm.m_RRdot_XTF, M_RRdot_XTF, tol);
 }
 
 
@@ -544,10 +641,11 @@ TEST_MAIN(
     TEST_CHECK(testMonostaticSceneToImage);
     TEST_CHECK(testBistaticSceneToImage);
 
+    TEST_CHECK(testMonostaticPartials);
+    TEST_CHECK(testBistaticPartials);
+
     TEST_CHECK(testMonostaticSensitivity);
     TEST_CHECK(testBistaticSensitivity);
-
-    TEST_CHECK(testMonostaticSensorSensitivity);
 
     TEST_CHECK(testMonostaticSceneToImageWithAPOs);
     TEST_CHECK(testBistaticSceneToImageWithAPOs);
