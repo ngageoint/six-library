@@ -86,7 +86,7 @@ public:
     virtual
     types::RowCol<double> sceneToImage(const Vector3& scenePoint,
                                        const AdjustableParams& delta,
-                                       double* oTimeCOA = nullptr) const = 0;
+                                       double* oTimeCOA = nullptr) const;
 
     // Same as above but with a delta of all 0's
     virtual
@@ -257,6 +257,24 @@ public:
 
     virtual
     AdjustableParams getBlankParameters() const = 0;
+
+protected:
+    enum { MAX_ITER = 50 };
+
+    ProjectionModel(const Vector3& slantPlaneNormal,
+                    const Vector3& scp,
+                    int lookDir) :
+            mSlantPlaneNormal(slantPlaneNormal),
+            mSCP(scp),
+            mLookDir(lookDir)
+    {
+    }
+
+    Vector3 mSlantPlaneNormal{};
+    Vector3 mImagePlaneNormal{};
+    Vector3 mSCP{};
+    double mScaleFactor = 0.0;
+    int mLookDir = 0;
 };
 
 namespace monostatic
@@ -270,16 +288,6 @@ public:
     double computeImageTime(const types::RowCol<double> pixel) const override
     {
         return mTimeCOAPoly(pixel.row, pixel.col);
-    }
-
-    types::RowCol<double> sceneToImage(const Vector3& scenePoint,
-                                       const AdjustableParams& delta,
-                                       double* oTimeCOA = nullptr) const override;
-
-    types::RowCol<double> sceneToImage(const Vector3& scenePoint,
-                                       double* oTimeCOA = nullptr) const override
-    {
-        return sceneToImage(scenePoint, getBlankParameters(), oTimeCOA);
     }
 
     Vector3 imageToScene(const types::RowCol<double>& imageGridPoint,
@@ -329,7 +337,6 @@ public:
 
 public:
     // MONOSTATIC-specific functions and implementation
-    enum { MAX_ITER = 50 };
 
     /*!
      *  Utility function that evaluates the ARPPoly at the
@@ -457,14 +464,9 @@ protected:
                                 Vector3& velCOA) const;
 
 protected:
-    Vector3 mSlantPlaneNormal{};
-    Vector3 mImagePlaneNormal{};
-    Vector3 mSCP{};
-    double mScaleFactor = 0.0;
     math::poly::OneD<Vector3> mARPPoly;
     math::poly::OneD<Vector3> mARPVelPoly;
     math::poly::TwoD<double> mTimeCOAPoly;
-    int mLookDir = 0;
 
     AdjustableParams mAdjustableParams;
     Errors mErrors;
@@ -611,16 +613,6 @@ public:
         return mTimeCOAPoly(pixel.row, pixel.col);
     }
 
-    types::RowCol<double> sceneToImage(const Vector3& scenePoint,
-                                       const AdjustableParams& delta,
-                                       double* oTimeCOA = nullptr) const override;
-
-    types::RowCol<double> sceneToImage(const Vector3& scenePoint,
-                                       double* oTimeCOA = nullptr) const override
-    {
-        return sceneToImage(scenePoint, getBlankParameters(), oTimeCOA);
-    }
-
     using scene::ProjectionModel::imageToScene;
 
     Vector3 imageToScene(const types::RowCol<double>& imageGridPoint,
@@ -657,8 +649,6 @@ public:
 
 public:
     // BISTATIC-specific functions and implementation
-    // computeTx/Rcv Pos and Vel (maybe internal)
-    enum { MAX_ITER = 50 };
 
     // Handle eqs 1 - 5, section 2.5.3 page 30.
     void computeAPCPosVel(
@@ -761,17 +751,12 @@ protected:
                                  Vector3& rxVelCOA) const;
 
 protected:
-    Vector3 mSlantPlaneNormal{};
-    Vector3 mImagePlaneNormal{};
-    Vector3 mSCP{};
-    double mScaleFactor = 0.0;
     math::poly::OneD<Vector3> mGRPPoly;
     math::poly::OneD<Vector3> mTxPoly;
     math::poly::OneD<Vector3> mRxPoly;
     math::poly::OneD<Vector3> mTxVelPoly;
     math::poly::OneD<Vector3> mRxVelPoly;
     math::poly::TwoD<double> mTimeCOAPoly;
-    int mLookDir = 0;
 
     AdjustableParams mAdjustableParams;
     Errors mErrors;

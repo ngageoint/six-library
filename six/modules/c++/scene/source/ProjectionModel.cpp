@@ -130,6 +130,58 @@ math::linear::MatrixMxN<2, 3> ProjectionModel::sceneToImagePartials(
     return jacobian;
 }
 
+types::RowCol<double>
+ProjectionModel::sceneToImage(const Vector3& scenePoint,
+                              const AdjustableParams& delta,
+                              double* oTimeCOA) const
+{
+    // For scenePoint, we will compute the spherical earth
+    // unit ground plane normal (uGPN)
+    const Vector3 groundRefPoint(scenePoint);
+    Vector3 groundPlaneNormal(groundRefPoint);
+    groundPlaneNormal.normalize();
+
+    // Set initial ground plane position to the scenePoint
+    Vector3 groundPlanePoint(scenePoint);
+
+    for (size_t i = 0; i < MAX_ITER; ++i)
+    {
+        // We are projecting the ground plane point to the image
+        // plane point.
+        Vector3 diff(mSCP - groundPlanePoint);
+
+        // Dist contains the projection difference
+        double dist = diff.dot(mImagePlaneNormal) * mScaleFactor;
+
+        const Vector3 imagePlanePoint =
+            groundPlanePoint + mSlantPlaneNormal * dist;
+
+        // Compute the imageCoordinates for the plane point
+        types::RowCol<double> imageGridPoint =
+            computeImageCoordinates(imagePlanePoint);
+
+        // Find out if scene point is the same as the guessed output
+        // of imageToScene
+        diff = scenePoint - imageToScene(imageGridPoint,
+                                         groundRefPoint,
+                                         groundPlaneNormal,
+                                         delta,
+                                         oTimeCOA);
+
+        dist = diff.norm();
+
+        if (dist < DELTA_GP_MAX)
+            return imageGridPoint;
+
+        // Otherwise we are not so lucky, add to our point
+        // the difference
+        groundPlanePoint += diff;
+
+    }
+
+    throw except::Exception(Ctxt("Point failed to converge"));
+}
+
 namespace monostatic
 {
 ProjectionModel::
@@ -139,12 +191,10 @@ ProjectionModel(const Vector3& slantPlaneNormal,
                 const math::poly::TwoD<double>& timeCOAPoly,
                 int lookDir,
                 const Errors& errors) :
-    mSlantPlaneNormal(slantPlaneNormal),
-    mSCP(scp),
+    scene::ProjectionModel(slantPlaneNormal, scp, lookDir),
     mARPPoly(arpPoly),
     mARPVelPoly(verboseDerivative(arpPoly, "arpPoly")),
     mTimeCOAPoly(timeCOAPoly),
-    mLookDir(lookDir),
     mAdjustableParams(AdjustableParams::MONOSTATIC),
     mErrors(errors)
 {
@@ -222,58 +272,6 @@ ProjectionModel::contourToGroundPlane(double rCOA, double rDotCOA,
                           unitY * groundRange * sinAzimuth);
 }
 
-
-types::RowCol<double>
-ProjectionModel::sceneToImage(const Vector3& scenePoint,
-                              const AdjustableParams& delta,
-                              double* oTimeCOA) const
-{
-    // For scenePoint, we will compute the spherical earth
-    // unit ground plane normal (uGPN)
-    const Vector3 groundRefPoint(scenePoint);
-    Vector3 groundPlaneNormal(groundRefPoint);
-    groundPlaneNormal.normalize();
-
-    // Set initial ground plane position to the scenePoint
-    Vector3 groundPlanePoint(scenePoint);
-
-    for (size_t i = 0; i < MAX_ITER; ++i)
-    {
-        // We are projecting the ground plane point to the image
-        // plane point.
-        Vector3 diff(mSCP - groundPlanePoint);
-
-        // Dist contains the projection difference
-        double dist = diff.dot(mImagePlaneNormal) * mScaleFactor;
-
-        const Vector3 imagePlanePoint =
-            groundPlanePoint + mSlantPlaneNormal * dist;
-
-        // Compute the imageCoordinates for the plane point
-        types::RowCol<double> imageGridPoint =
-            computeImageCoordinates(imagePlanePoint);
-
-        // Find out if scene point is the same as the guessed output
-        // of imageToScene
-        diff = scenePoint - imageToScene(imageGridPoint,
-                                         groundRefPoint,
-                                         groundPlaneNormal,
-                                         delta,
-                                         oTimeCOA);
-
-        dist = diff.norm();
-
-        if (dist < DELTA_GP_MAX)
-            return imageGridPoint;
-
-        // Otherwise we are not so lucky, add to our point
-        // the difference
-        groundPlanePoint += diff;
-
-    }
-
-    throw except::Exception(Ctxt("Point failed to converge"));
-}
 
 Vector3
 ProjectionModel::imageToScene(const types::RowCol<double>& imageGridPoint,
@@ -1002,8 +1000,9 @@ ProjectionModel(const Vector3& slantPlaneNormal,
                 int lookDir,
                 const Errors& errors) :
 
-    mSlantPlaneNormal(slantPlaneNormal),
-    mSCP(scp),
+    //  The method for setting lookDir is specified in SICD Volume 1, Section 4.6.3 & Section 4.9.1.
+    //  lookDir is provided in SCPCOA for bistatic as well, but may be incorrect.
+    scene::ProjectionModel(slantPlaneNormal, scp, lookDir),
 
     mGRPPoly(grpPoly),
     mTxPoly(txPoly),
@@ -1012,67 +1011,10 @@ ProjectionModel(const Vector3& slantPlaneNormal,
     mTxVelPoly(verboseDerivative(txPoly, "txPoly")),
     mRxVelPoly(verboseDerivative(rxPoly, "rxPoly")),
     mTimeCOAPoly(timeCOAPoly),
-    //  The method for setting lookDir is specified in SICD Volume 1, Section 4.6.3 & Section 4.9.1.
-    //  lookDir is provided in SCPCOA for bistatic as well, but may be incorrect.
-    mLookDir(lookDir),
     mAdjustableParams(AdjustableParams::BISTATIC),
     mErrors(errors)
 {
     mSlantPlaneNormal.normalize();
-}
-
-
-// (SICD 1.5 Vol 3. pg 68)
-types::RowCol<double>
-ProjectionModel::sceneToImage(const Vector3& scenePoint,
-                                const AdjustableParams& delta,
-                                double* oTimeCOA) const
-{
-    // (1) For scenePoint, we will compute the spherical earth
-    // unit ground plane normal (uGPN)
-    const Vector3 groundRefPoint(scenePoint);
-    Vector3 groundPlaneNormal(groundRefPoint);
-    groundPlaneNormal.normalize();
-
-    // Set initial ground plane position to the scenePoint
-    Vector3 groundPlanePoint(scenePoint);
-
-    for (size_t i = 0; i < MAX_ITER; ++i)
-    {
-        // We are projecting the ground plane point to the image
-        // plane point.
-        Vector3 diff(mSCP - groundPlanePoint);
-
-        // Dist contains the projection difference
-        double dist = diff.dot(mImagePlaneNormal) * mScaleFactor;
-
-        const Vector3 imagePlanePoint =
-            groundPlanePoint + mSlantPlaneNormal * dist;
-
-        // Compute the imageCoordinates for the plane point
-        types::RowCol<double> imageGridPoint =
-            computeImageCoordinates(imagePlanePoint);
-
-        // Find out if scene point is the same as the guessed output
-        // of imageToScene
-        diff = scenePoint - imageToScene(imageGridPoint,
-                                            groundRefPoint,
-                                            groundPlaneNormal,
-                                            delta,
-                                            oTimeCOA);
-
-        double delta_gp = diff.norm();
-
-        if (delta_gp < DELTA_GP_MAX)
-            return imageGridPoint;
-
-        // Otherwise we are not so lucky, add to our point
-        // the difference
-        groundPlanePoint += diff;
-
-    }
-
-    throw except::Exception(Ctxt("Point failed to converge"));
 }
 
 Vector3
@@ -1295,19 +1237,19 @@ Vector3 ProjectionModel::imageToScene(
 }
 
 void ProjectionModel::imageToSceneAdjustment(const AdjustableParams& delta,
-                                                double tCOA,
-                                                double txCOA,
-                                                double rxCOA,
-                                                double& rAvg,
-                                                double& rDotAvg,
-                                                Vector3& txPosCOA,
-                                                Vector3& txVelCOA,
-                                                Vector3& rxPosCOA,
-                                                Vector3& rxVelCOA) const
-    {
-        // 8.1.2 Collect Type = Bistatic (Vol 3. pg. 81)
-        // For a bistatic image, the COA projection set is a set of 9 parameters.
-        // For a given image grid location, the initial COA projection set contains the following parameters.
+                                             double tCOA,
+                                             double txCOA,
+                                             double rxCOA,
+                                             double& rAvg,
+                                             double& rDotAvg,
+                                             Vector3& txPosCOA,
+                                             Vector3& txVelCOA,
+                                             Vector3& rxPosCOA,
+                                             Vector3& rxVelCOA) const
+{
+    // 8.1.2 Collect Type = Bistatic (Vol 3. pg. 81)
+    // For a bistatic image, the COA projection set is a set of 9 parameters.
+    // For a given image grid location, the initial COA projection set contains the following parameters.
     const Vector3 deltaTxARP = mAdjustableParams.getARPVector(scene::AdjustableParams::BISTATIC_TX) +
                                delta.getARPVector(scene::AdjustableParams::BISTATIC_TX);
     const Vector3 deltaTxVel = mAdjustableParams.getARPVelocityVector(scene::AdjustableParams::BISTATIC_TX) +
@@ -1326,34 +1268,34 @@ void ProjectionModel::imageToSceneAdjustment(const AdjustableParams& delta,
     double f_Clk_R_SF = mAdjustableParams[scene::AdjustableParams::RX_CLOCK_FREQ_SF] +
                         delta[scene::AdjustableParams::RX_CLOCK_FREQ_SF];
 
-        // For the transmit sensor, the transmit time offset and the clock frequency
-        // scale factor are used to compute a transmit time offset, deltaTxCOA,
-        // that is a function of txCOA in the initial projection set.
-        double t_Clk_X_SF = -f_Clk_X_SF / (1.0 + f_Clk_X_SF);
-        double deltaTxTimeCOA = deltaTxSCPCOA + t_Clk_X_SF * (txCOA - tCOA);
+    // For the transmit sensor, the transmit time offset and the clock frequency
+    // scale factor are used to compute a transmit time offset, deltaTxCOA,
+    // that is a function of txCOA in the initial projection set.
+    double t_Clk_X_SF = -f_Clk_X_SF / (1.0 + f_Clk_X_SF);
+    double deltaTxTimeCOA = deltaTxSCPCOA + t_Clk_X_SF * (txCOA - tCOA);
 
-        // For the receive sensor, the receive time offset and the clock
-        // frequency scale factor are used in a similar way
-        double t_Clk_R_SF = -f_Clk_R_SF / (1.0 + f_Clk_R_SF);
-        double deltaRxTimeCOA = deltaRxSCPCOA + t_Clk_R_SF * (rxCOA - tCOA);
+    // For the receive sensor, the receive time offset and the clock
+    // frequency scale factor are used in a similar way
+    double t_Clk_R_SF = -f_Clk_R_SF / (1.0 + f_Clk_R_SF);
+    double deltaRxTimeCOA = deltaRxSCPCOA + t_Clk_R_SF * (rxCOA - tCOA);
 
-        // The input APOs are used to compute the following offsets to be
-        // added to the initial COA projection set to form the adjusted
-        // COA projection set. Refer to Figure 8-3. (Vol 3. pg. 82)
-        Vector3 deltaTxPosCOA = txVelCOA * deltaTxTimeCOA + deltaTxARP.matrix() +
-                                (deltaTxVel.matrix() * (txCOA + deltaTxTimeCOA - tCOA));
-        Vector3 deltaRxPosCOA = rxVelCOA * deltaRxTimeCOA + deltaRxARP.matrix() +
-                                (deltaRxVel.matrix() * (rxCOA + deltaRxTimeCOA - tCOA));
+    // The input APOs are used to compute the following offsets to be
+    // added to the initial COA projection set to form the adjusted
+    // COA projection set. Refer to Figure 8-3. (Vol 3. pg. 82)
+    Vector3 deltaTxPosCOA = txVelCOA * deltaTxTimeCOA + deltaTxARP.matrix() +
+                            (deltaTxVel.matrix() * (txCOA + deltaTxTimeCOA - tCOA));
+    Vector3 deltaRxPosCOA = rxVelCOA * deltaRxTimeCOA + deltaRxARP.matrix() +
+                            (deltaRxVel.matrix() * (rxCOA + deltaRxTimeCOA - tCOA));
 
-        txPosCOA = txPosCOA + deltaTxPosCOA;
-        txVelCOA = txVelCOA + deltaTxVel.matrix();
-        rxPosCOA = rxPosCOA + deltaRxPosCOA;
-        rxVelCOA = rxVelCOA + deltaRxVel.matrix();
+    txPosCOA = txPosCOA + deltaTxPosCOA;
+    txVelCOA = txVelCOA + deltaTxVel.matrix();
+    rxPosCOA = rxPosCOA + deltaRxPosCOA;
+    rxVelCOA = rxVelCOA + deltaRxVel.matrix();
 
-        // Update range and range-rate terms using speed of light scaling
-        rAvg = rAvg + (math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC / 2.0) * (deltaRxTimeCOA - deltaTxTimeCOA);
-        rDotAvg = rDotAvg + (math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC / 2.0) * (t_Clk_R_SF - t_Clk_X_SF);
-    }
+    // Update range and range-rate terms using speed of light scaling
+    rAvg = rAvg + (math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC / 2.0) * (deltaRxTimeCOA - deltaTxTimeCOA);
+    rDotAvg = rDotAvg + (math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC / 2.0) * (t_Clk_R_SF - t_Clk_X_SF);
+}
 
 // 2.5.3 Bistatic Image: COA APC Positions & Velocities (Vol 3. pg 30)
 void ProjectionModel::computeAPCPosVel(
