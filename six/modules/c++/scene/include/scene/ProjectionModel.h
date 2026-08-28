@@ -198,6 +198,7 @@ public:
         const Vector3 scenePt = imageToScene(imageGridPoint, height);
         return imageToScenePartials(imageGridPoint, height, scenePt, delta);
     }
+
     /*
      * Computes partial derivative for imageToScene() w.r.t. height
      */
@@ -237,7 +238,6 @@ public:
         const types::RowCol<double> imagePt = sceneToImage(scenePoint);
         return sceneToImagePartials(scenePoint, imagePt, delta);
     }
-
 
     virtual
     math::linear::MatrixMxN<2, 2> getUnmodeledErrorCovariance(

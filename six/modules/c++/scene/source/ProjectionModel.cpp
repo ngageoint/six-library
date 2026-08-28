@@ -239,7 +239,6 @@ ProjectionModel::sceneToImage(const Vector3& scenePoint,
 
     for (size_t i = 0; i < MAX_ITER; ++i)
     {
-
         // We are projecting the ground plane point to the image
         // plane point.
         Vector3 diff(mSCP - groundPlanePoint);
@@ -430,8 +429,9 @@ void ProjectionModel::imageToSceneAdjustment(const AdjustableParams& delta,
                                              Vector3& arpCOA,
                                              Vector3& velCOA) const
 {
+    // Section 8.1.1, pg 79
     // Now Add adjustable parameters to ARP and ARP-Velocity
-    // Adjustable parameters are in RIC, but ARP and ARP-Velocity are in ECEF
+    // Adjustable parameters are in ECEF; ARP and ARP-Velocity are in ECEF
     // Therefore, we need to convert RIC to ECEF before proceeding
     const math::linear::MatrixMxN<3, 3> ricEcfToEcef =
             getRICtoECEFTransformMatrix(0.0, timeCOA);
@@ -440,39 +440,12 @@ void ProjectionModel::imageToSceneAdjustment(const AdjustableParams& delta,
     const Vector3 adjustedVel = mAdjustableParams.getARPVelocityVector(scene::AdjustableParams::MONO);
     const Vector3 deltaVel = delta.getARPVelocityVector(scene::AdjustableParams::MONO);
 
-    //Adjustable Parameters are assumed to be in RIC_ECF
-    Vector3 arpAddition{};
-    Vector3 velAddition{};
-    switch (mErrors.mFrameType.mValue)
-    {
-    case FrameType::RIC_ECF:
-        arpAddition =
-                ricEcfToEcef * (deltaARP.matrix() + adjustedARP.matrix());
-        velAddition =
-                ricEcfToEcef * (deltaVel.matrix() + adjustedVel.matrix());
-        break;
-    case FrameType::RIC_ECI:
-    {
-        const math::linear::MatrixMxN<3, 3> ricEciToEcef =
-                getRICtoECEFTransformMatrix(EARTH_ROTATION_RATE, timeCOA);
-        arpAddition = ricEciToEcef * deltaARP.matrix() +
-                ricEcfToEcef * adjustedARP.matrix();
-        velAddition = ricEciToEcef * deltaVel.matrix() +
-                ricEcfToEcef * adjustedVel.matrix();
-    }
-        break;
-    case FrameType::ECF:
-        arpAddition = deltaARP.matrix() + ricEcfToEcef * adjustedARP.matrix();
-        velAddition = deltaVel.matrix() + ricEcfToEcef * adjustedVel.matrix();
-        break;
-    case FrameType::NOT_SET:
-    default:
-        throw except::Exception(Ctxt(
-                "Reference Frame for error parameters undefined"));
-    }
+    const Vector3 velAddition = deltaVel + adjustedVel;
+    double timeSCPCOA = mTimeCOAPoly(0., 0.);
+    Vector3 arpAddition = deltaARP + adjustedARP + velAddition * (timeCOA - timeSCPCOA);
 
     arpCOA = arpCOA + arpAddition;
-    velCOA = velCOA + velAddition;
+    velCOA = velCOA + deltaVel + adjustedVel;
     r = r + mAdjustableParams[AdjustableParams::MONO_RANGE_BIAS] +
             delta[AdjustableParams::MONO_RANGE_BIAS];
 }
@@ -1066,7 +1039,6 @@ ProjectionModel::sceneToImage(const Vector3& scenePoint,
 
     for (size_t i = 0; i < MAX_ITER; ++i)
     {
-
         // We are projecting the ground plane point to the image
         // plane point.
         Vector3 diff(mSCP - groundPlanePoint);
@@ -1089,9 +1061,9 @@ ProjectionModel::sceneToImage(const Vector3& scenePoint,
                                             delta,
                                             oTimeCOA);
 
-        dist = diff.norm();
+        double delta_gp = diff.norm();
 
-        if (dist < DELTA_GP_MAX)
+        if (delta_gp < DELTA_GP_MAX)
             return imageGridPoint;
 
         // Otherwise we are not so lucky, add to our point
@@ -1322,8 +1294,7 @@ Vector3 ProjectionModel::imageToScene(
     return sppTgt;
 }
 
-// SAM H Need to add delta params to mAdjustableParams
-void ProjectionModel::imageToSceneAdjustment(const AdjustableParams& /*delta*/,
+void ProjectionModel::imageToSceneAdjustment(const AdjustableParams& delta,
                                                 double tCOA,
                                                 double txCOA,
                                                 double rxCOA,
@@ -1337,15 +1308,23 @@ void ProjectionModel::imageToSceneAdjustment(const AdjustableParams& /*delta*/,
         // 8.1.2 Collect Type = Bistatic (Vol 3. pg. 81)
         // For a bistatic image, the COA projection set is a set of 9 parameters.
         // For a given image grid location, the initial COA projection set contains the following parameters.
-        const Vector3 deltaTxARP = mAdjustableParams.getARPVector(scene::AdjustableParams::BISTATIC_TX);
-        const Vector3 deltaTxVel = mAdjustableParams.getARPVelocityVector(scene::AdjustableParams::BISTATIC_TX);
-        const Vector3 deltaRxARP = mAdjustableParams.getARPVector(scene::AdjustableParams::BISTATIC_RX);
-        const Vector3 deltaRxVel = mAdjustableParams.getARPVelocityVector(scene::AdjustableParams::BISTATIC_RX);
+    const Vector3 deltaTxARP = mAdjustableParams.getARPVector(scene::AdjustableParams::BISTATIC_TX) +
+                               delta.getARPVector(scene::AdjustableParams::BISTATIC_TX);
+    const Vector3 deltaTxVel = mAdjustableParams.getARPVelocityVector(scene::AdjustableParams::BISTATIC_TX) +
+                               delta.getARPVelocityVector(scene::AdjustableParams::BISTATIC_TX);
+    const Vector3 deltaRxARP = mAdjustableParams.getARPVector(scene::AdjustableParams::BISTATIC_RX) +
+                               delta.getARPVector(scene::AdjustableParams::BISTATIC_RX);
+    const Vector3 deltaRxVel = mAdjustableParams.getARPVelocityVector(scene::AdjustableParams::BISTATIC_RX) +
+                               delta.getARPVelocityVector(scene::AdjustableParams::BISTATIC_RX);
 
-        double deltaTxSCPCOA = mAdjustableParams[scene::AdjustableParams::TX_TIME_SCP_COA];
-        double f_Clk_X_SF = mAdjustableParams[scene::AdjustableParams::TX_CLOCK_FREQ_SF];
-        double deltaRxSCPCOA = mAdjustableParams[scene::AdjustableParams::RX_TIME_SCP_COA];
-        double f_Clk_R_SF = mAdjustableParams[scene::AdjustableParams::RX_CLOCK_FREQ_SF];
+    double deltaTxSCPCOA = mAdjustableParams[scene::AdjustableParams::TX_TIME_SCP_COA] +
+                           delta[scene::AdjustableParams::TX_TIME_SCP_COA];
+    double f_Clk_X_SF = mAdjustableParams[scene::AdjustableParams::TX_CLOCK_FREQ_SF] +
+                        delta[scene::AdjustableParams::TX_CLOCK_FREQ_SF];
+    double deltaRxSCPCOA = mAdjustableParams[scene::AdjustableParams::RX_TIME_SCP_COA] +
+                           delta[scene::AdjustableParams::RX_TIME_SCP_COA];
+    double f_Clk_R_SF = mAdjustableParams[scene::AdjustableParams::RX_CLOCK_FREQ_SF] +
+                        delta[scene::AdjustableParams::RX_CLOCK_FREQ_SF];
 
         // For the transmit sensor, the transmit time offset and the clock frequency
         // scale factor are used to compute a transmit time offset, deltaTxCOA,
@@ -1389,31 +1368,28 @@ void ProjectionModel::computeAPCPosVel(
     Vector3& rxVelCOA) const
 {
     // 1. Compute scalar time using a local variable
-    double localTCOA = mTimeCOAPoly(imageGridPoint.row, imageGridPoint.col);
-    tCOA = localTCOA;
+    tCOA = mTimeCOAPoly(imageGridPoint.row, imageGridPoint.col);
 
     // (1) Compute GRP position at time localTCOA
-    grpCOA = mGRPPoly(localTCOA);
+    grpCOA = mGRPPoly(tCOA);
 
     // (2) Compute the transmit time txCOA
-    Vector3 x0 = mTxPoly(localTCOA);
+    Vector3 x0 = mTxPoly(tCOA);
     double rX0 = (x0 - grpCOA).norm();
-    double localTxCOA = localTCOA - (rX0 / math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC);
-    txCOA = localTxCOA;
+    txCOA = tCOA - (rX0 / math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC);
 
     // (3) Compute transmit APC position and velocity at time localTxCOA
-    txPosCOA = mTxPoly(localTxCOA);
-    txVelCOA = mTxVelPoly(localTxCOA);
+    txPosCOA = mTxPoly(txCOA);
+    txVelCOA = mTxVelPoly(txCOA);
 
     // (4) Compute the receive time rxCOA
-    Vector3 r0 = mRxPoly(localTCOA);
+    Vector3 r0 = mRxPoly(tCOA);
     double rR0 = (r0 - grpCOA).norm();
-    double localRxCOA = localTCOA + (rR0 / math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC);
-    rxCOA = localRxCOA;
+    rxCOA = tCOA + (rR0 / math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC);
 
     // (5) Compute receive APC position and velocity at time localTrCOA
-    rxPosCOA = mRxPoly(localRxCOA);
-    rxVelCOA = mRxVelPoly(localRxCOA);
+    rxPosCOA = mRxPoly(rxCOA);
+    rxVelCOA = mRxVelPoly(rxCOA);
 }
 
 // 5.3.1 Scene Point Range & Range Rate Parameters (Vol 3. pg 64)
@@ -1541,24 +1517,21 @@ void ProjectionModel::computeGroundPlaneXYParams(
     uGY = computedUGY;
 
     // (4) Compute the elements of the 2x2 matrix M_GPXY_RRdot
-    math::linear::MatrixMxN<2, 2> GPXY;
-    GPXY(0, 0) = -bpPt.dot(computedUGX);
-    GPXY(0, 1) = 0.0;
-    GPXY(1, 0) = -bpDotPt.dot(computedUGX);
-    GPXY(1, 1) = -bpDotPt.dot(computedUGY);
-
-    GPXY_RRdot = GPXY;
+    RRdot_GPXY(0, 0) = -bpPt.dot(computedUGX);
+    RRdot_GPXY(0, 1) = 0.0;
+    RRdot_GPXY(1, 0) = -bpDotPt.dot(computedUGX);
+    RRdot_GPXY(1, 1) = -bpDotPt.dot(computedUGY);
 
     // (5) Compute the inverse matrix M_RRdot_GPXY = (M_GPXY_RRdot)^-1
     math::linear::MatrixMxN<2, 2> RRdot;
     // explicitly compute the inverse
-    double det = (GPXY(0, 0) * GPXY(1, 1)) - (GPXY(0, 1) * GPXY(1, 0));
+    double det = (RRdot_GPXY(0, 0) * RRdot_GPXY(1, 1)) - (RRdot_GPXY(0, 1) * RRdot_GPXY(1, 0));
     if (std::abs(det) > 1e-14)
     {
-        RRdot(0, 0) =  GPXY(1, 1) / det;
-        RRdot(0, 1) = -GPXY(0, 1) / det;
-        RRdot(1, 0) = -GPXY(1, 0) / det;
-        RRdot(1, 1) =  GPXY(0, 0) / det;
+        GPXY_RRdot(0, 0) =  RRdot_GPXY(1, 1) / det;
+        GPXY_RRdot(0, 1) = -RRdot_GPXY(0, 1) / det;
+        GPXY_RRdot(1, 0) = -RRdot_GPXY(1, 0) / det;
+        GPXY_RRdot(1, 1) =  RRdot_GPXY(0, 0) / det;
     }
     else
     {
@@ -1567,11 +1540,10 @@ void ProjectionModel::computeGroundPlaneXYParams(
         {
             for (int c = 0; c < 2; ++c)
             {
-                RRdot(r, c) = 0.0;
+                GPXY_RRdot(r, c) = 0.0;
             }
         }
     }
-    RRdot_GPXY = RRdot;
 }
 
 // 5.3 Bistatic R/Rdot Contour Ground Plane Intersection (Vol.3 pg 60)
@@ -1649,8 +1621,8 @@ Vector3 ProjectionModel::contourToGroundPlane(
         double deltaRdot = rDotAvgCOA - rDotAvg_n;
 
         // (5) Compute an estimate of the displacements DeltaGX, DeltaGY...
-        double deltaGX = mRRdot_GPXY(0, 0) * deltaR + mRRdot_GPXY(0, 1) * deltaRdot;
-        double deltaGY = mRRdot_GPXY(1, 0) * deltaR + mRRdot_GPXY(1, 1) * deltaRdot;
+        double deltaGX = mGPXY_RRdot(0, 0) * deltaR + mGPXY_RRdot(0, 1) * deltaRdot;
+        double deltaGY = mGPXY_RRdot(1, 0) * deltaR + mGPXY_RRdot(1, 1) * deltaRdot;
         double deltaGP = std::sqrt(deltaGX * deltaGX + deltaGY * deltaGY);
 
         // (6) Compute point G(n+1) using displacements...
