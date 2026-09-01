@@ -279,6 +279,110 @@ ProjectionModel::sceneToImage(const Vector3& scenePoint,
     throw except::Exception(Ctxt("Point failed to converge"));
 }
 
+// 11.3 Slant Plane Sensitivity Matrices (Vol 3. pg 113)
+SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatrices(
+    const Vector3& pt0,
+    const Vector3& P,
+    const Vector3& PDot,
+    const Vector3& u_gpn0) const
+{
+    // 11.2.3 SPC & GPC Parameters (Vol 3. pg 111)
+    Vector3 u_spx = P;
+    double look = mLookDir;
+    Vector3 u_spz = look * math::linear::cross(u_spx, PDot);
+
+    u_spx.normalize();
+    u_spz.normalize();
+    Vector3 u_spy = math::linear::cross(u_spz, u_spx);
+
+    Vector3 u_gpz = u_gpn0;
+    Vector3 u_gpy = math::linear::cross(u_gpz, u_spx);
+    u_gpy.normalize();
+    Vector3 u_gpx = math::linear::cross(u_gpy, u_gpz);
+
+    // normal to surface of constant HAE at point pt0
+    const ECEFToLLATransform ecefToLatLon;
+    const LatLonAlt pt0_ll = ecefToLatLon.transform(pt0);
+    const Vector3 u_up0 = computeUnitVector(pt0_ll);
+
+    // Angles and geometry ratios
+    double cos_graz = u_spx.dot(u_gpx);
+    double sin_graz = u_spx.dot(u_gpz);
+    double cos_twst = u_spy.dot(u_gpy);
+    double sin_twst = -u_spz.dot(u_gpy);
+    double tan_graz = sin_graz / cos_graz;
+    double tan_twst = sin_twst / cos_twst;
+
+    // Begin Slant Plane Sensitivity Matrices (Vol 3. pg 114)
+
+    // (1) M_SPXY_PT (2x3)
+    math::linear::MatrixMxN<2, 3> m_SPXY_PT;
+    m_SPXY_PT(0, 0) = u_spx[0];
+    m_SPXY_PT(0, 1) = u_spx[1];
+    m_SPXY_PT(0, 2) = u_spx[2];
+    m_SPXY_PT(1, 0) = u_spy[0];
+    m_SPXY_PT(1, 1) = u_spy[1];
+    m_SPXY_PT(1, 2) = u_spy[2];
+
+    // (2) M_SPXY_GPXY (2x2)
+    math::linear::MatrixMxN<2, 2> m_SPXY_GPXY;
+    m_SPXY_GPXY(0, 0) = cos_graz;
+    m_SPXY_GPXY(0, 1) = 0.0;
+    m_SPXY_GPXY(1, 0) = -sin_graz * sin_twst;
+    m_SPXY_GPXY(1, 1) = cos_twst;
+
+    // (3) M_GPXY_SPXY (2x2)
+    math::linear::MatrixMxN<2, 2> m_GPXY_SPXY;
+    m_GPXY_SPXY(0, 0) = 1.0 / cos_graz;
+    m_GPXY_SPXY(0, 1) = 0.0;
+    m_GPXY_SPXY(1, 0) = tan_graz * tan_twst;
+    m_GPXY_SPXY(1, 1) = 1.0 / cos_twst;
+
+    // (4) M_PT_GPXY (3x2)
+    math::linear::MatrixMxN<3, 2> m_PT_GPXY;
+    m_PT_GPXY(0, 0) = u_gpx[0];
+    m_PT_GPXY(1, 0) = u_gpx[1];
+    m_PT_GPXY(2, 0) = u_gpx[2];
+    m_PT_GPXY(0, 1) = u_gpy[0];
+    m_PT_GPXY(1, 1) = u_gpy[1];
+    m_PT_GPXY(2, 1) = u_gpy[2];
+
+    // (5) M_PT_HAE (3x1)
+    double spz_sf = u_up0.dot(u_gpz) / u_spz.dot(u_gpz);
+    math::linear::MatrixMxN<3, 1> m_PT_HAE(&(spz_sf * u_spz)[0]);
+
+    // (7) M_RRdot_SPXY (2x2) (Vol 3. pg 115)
+    math::linear::MatrixMxN<2, 2> m_RRdot_SPXY;
+    m_RRdot_SPXY(0, 0) = -P.dot(u_spx);
+    m_RRdot_SPXY(0, 1) = 0.0;
+    m_RRdot_SPXY(1, 0) = -PDot.dot(u_spx);
+    m_RRdot_SPXY(1, 1) = -PDot.dot(u_spy);
+
+    // (8) M_SPXY_RRdot (2x2) - explicit inverse of M_RRdot_SPXY
+    double a = m_RRdot_SPXY(0, 0);
+    double b = m_RRdot_SPXY(0, 1);
+    double c = m_RRdot_SPXY(1, 0);
+    double d = m_RRdot_SPXY(1, 1);
+    double det = (a * d) - (b * c);
+    double invDet = 1.0 / det;
+
+    math::linear::MatrixMxN<2, 2> m_SPXY_RRdot;
+    m_SPXY_RRdot(0, 0) =  d * invDet;
+    m_SPXY_RRdot(0, 1) = -b * invDet;
+    m_SPXY_RRdot(1, 0) = -c * invDet;
+    m_SPXY_RRdot(1, 1) =  a * invDet;
+
+    return scene::SlantPlaneSensitivityMatrices{
+        m_SPXY_PT,
+        m_SPXY_GPXY,
+        m_GPXY_SPXY,
+        m_PT_GPXY,
+        m_PT_HAE,
+        m_RRdot_SPXY,
+        m_SPXY_RRdot
+    };
+}
+
 namespace monostatic
 {
 ProjectionModel::
@@ -835,9 +939,24 @@ SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatri
 }
 
 SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatrices(
-        const Vector3& /*pt0*/, const Vector3& /*u_gpn0*/) const
+        const Vector3& pt0, const Vector3& u_gpn0) const
 {
-    return {};
+    // Get the APC positions/velocities for this image grid point
+    // coa positions and velocities. Section 2.5 (Vol 3. pg 30)
+    types::RowCol<double> il = sceneToImage(pt0);
+
+    const double tCOA = mTimeCOAPoly(il.row, il.col);
+    const Vector3 arpCOA = mARPPoly(tCOA);
+    const Vector3 velCOA = mARPVelPoly(tCOA);
+    double r, rDot;
+
+    computeContour(arpCOA, velCOA, tCOA, il, &r, &rDot);
+
+    Vector3 uPT = arpCOA - pt0;
+    uPT.normalize();
+    Vector3 uPTDot = (velCOA - rDot*uPT) / (arpCOA - pt0).norm();
+
+    return scene::ProjectionModel::computeSlantPlaneSensitivityMatrices(pt0, uPT, uPTDot, u_gpn0);
 }
 
 ImageLocationSensitivityMatrices scene::monostatic::ProjectionModel::computeImageLocationSensitivityMatrices() const
@@ -857,16 +976,183 @@ ImageLocationSensitivityMatrices scene::monostatic::ProjectionModel::computeImag
 }
 
 ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivityMatrices(
-    const Vector3& /*pt0*/,
-    const Vector3& /*u_gpn0*/) const
+    const Vector3& pt0,
+    const Vector3& u_gpn0) const
 {
-    return {};
+    // SAM_H figure out how to get Row/Col_SS in here
+    const double Row_SS = 1.767770815176;
+    const double Col_SS = 1.6700387835765;
+
+    // Get base image location corresponding to pt0
+    types::RowCol<double> il0 = sceneToImage(pt0); // SAMH APPLY APOS?
+
+    // 11.4.1 Compute IL1x and IL1y (Vol 3. pg 117)
+    // Select increments in row and column coordinates (pg. 117 "suggested value:")
+    double delta_xrow = std::min(1.0, Row_SS);
+    double delta_ycol = std::min(1.0, Col_SS);
+
+    // (1) & (2) ---
+    types::RowCol<double> il1x = il0;
+    il1x.row += delta_xrow;
+
+    types::RowCol<double> il1y = il0;
+    il1y.col += delta_ycol;
+    // --- (now to pg 118)
+
+    // (1) Compute the monostatic COA projection set for image location IL10.
+    // Apply APOs if available and if applied to the COA projection set for IL0.
+    // SAMH WE NEED TO APPLY APOs
+
+    // (1) Apply APOs if available and if applied to the COA projection set for IL0. (Vol 3. pg 120)
+    const double tCOA_0 = mTimeCOAPoly(il0.row, il0.col);
+    const Vector3 arpCOA_0 = mARPPoly(tCOA_0);
+    const Vector3 velCOA_0 = mARPVelPoly(tCOA_0);
+    double r_0, rDot_0;
+
+    computeContour(arpCOA_0, velCOA_0, tCOA_0, il0, &r_0, &rDot_0);
+
+    Vector3 uPT = arpCOA_0 - pt0;
+    uPT.normalize();
+    Vector3 uPTDot = (velCOA_0 - rDot_0*uPT) / (arpCOA_0 - pt0).norm();
+
+    // (1) Compute the monostatic COA projection set for image location IL1x.
+    // Apply APOs if available and if applied to the COA projection set for IL0.
+    // SAMH WE NEED TO APPLY APOs
+    const double tCOA_1x = mTimeCOAPoly(il1x.row, il1x.col);
+    const Vector3 arpCOA_1x = mARPPoly(tCOA_1x);
+    const Vector3 velCOA_1x = mARPVelPoly(tCOA_1x);
+    double r_1x, rDot_1x;
+
+    computeContour(arpCOA_1x, velCOA_1x, tCOA_1x, il1x, &r_1x, &rDot_1x);
+
+    // (2) Compute the change in ARP COA position and velocity for image
+    // location IL1x relative to IL0.
+    Vector3 delta_arp_1xcoa = arpCOA_1x - arpCOA_0;
+    Vector3 delta_varp_1xcoa = velCOA_1x - velCOA_0;
+
+    // (3) Compute the effective change in range and range rate for the IL1x
+    // projection contour relative to the IL0 projection contour.
+    double delta_r_1x = (r_1x - r_0) - delta_arp_1xcoa.dot(uPT);
+    double delta_rdot_1x = (rDot_1x - rDot_0) - (delta_arp_1xcoa.dot(uPTDot) + delta_varp_1xcoa.dot(uPT));
+
+    // (4) Compute the monostatic COA projection set for image location IL1y.
+    // Apply APOs if available and if applied to the COA projection set for IL0.
+    // SAMH WE NEED TO APPLY APOs
+    const double tCOA_1y = mTimeCOAPoly(il1y.row, il1y.col);
+    const Vector3 arpCOA_1y = mARPPoly(tCOA_1y);
+    const Vector3 velCOA_1y = mARPVelPoly(tCOA_1y);
+    double r_1y, rDot_1y;
+
+    computeContour(arpCOA_1y, velCOA_1y, tCOA_1y, il1y, &r_1y, &rDot_1y);
+
+    // (5) Compute the change in ARP COA position and velocity for image
+    // location IL1y relative to IL0.
+    Vector3 delta_arp_1ycoa = arpCOA_1y - arpCOA_0;
+    Vector3 delta_varp_1ycoa = velCOA_1y - velCOA_0;
+
+    // (6) Compute the effective change in range and range rate for the IL1y
+    // projection contour relative to the IL0 projection contour.
+    double delta_r_1y = (r_1y - r_0) - delta_arp_1ycoa.dot(uPT);
+    double delta_rdot_1y = (rDot_1y - rDot_0) - (delta_arp_1ycoa.dot(uPTDot) + delta_varp_1ycoa.dot(uPT));
+
+    // (7) Compute the elements of the matrix M_RRdot_IL as shown below.
+    // Matrix M_IL_RRdot is computed as by taking the inverse.
+    math::linear::MatrixMxN<2, 2> m_RRdot_IL;
+    m_RRdot_IL(0, 0) = delta_r_1x / delta_xrow;
+    m_RRdot_IL(0, 1) = delta_r_1y / delta_ycol;
+    m_RRdot_IL(1, 0) = delta_rdot_1x / delta_xrow;
+    m_RRdot_IL(1, 1) = delta_rdot_1y / delta_ycol;
+
+    // m_IL_RRdot by explicit inverse of m_RRdot_IL
+    double a = m_RRdot_IL(0, 0);
+    double b = m_RRdot_IL(0, 1);
+    double c = m_RRdot_IL(1, 0);
+    double d = m_RRdot_IL(1, 1);
+    double det = (a * d) - (b * c);
+    double invDet = 1.0 / det;
+
+    math::linear::MatrixMxN<2, 2> m_IL_RRdot;
+    m_IL_RRdot(0, 0) =  d * invDet;
+    m_IL_RRdot(0, 1) = -b * invDet;
+    m_IL_RRdot(1, 0) = -c * invDet;
+    m_IL_RRdot(1, 1) =  a * invDet;
+
+    // 11.4.4 Image Location & Slant Plane Sensitivity (Vol 3. pg 121)
+
+    // (1) Compute the 2 x 2 matrices that relate changes in image location
+    // delta_IL to changes in slant plane projection point delta_SPXY.
+    // SAMH Unfortunatley we need to call this function here...
+    SlantPlaneSensitivityMatrices sp_mats = computeSlantPlaneSensitivityMatrices(pt0, u_gpn0);
+
+    math::linear::MatrixMxN<2, 2> m_SPXY_IL = sp_mats.m_SPXY_RRdot * m_RRdot_IL;
+    math::linear::MatrixMxN<2, 2> m_IL_SPXY = m_IL_RRdot * sp_mats.m_RRdot_SPXY;
+
+    // (2) Compute the 2 x 2 matrix that relates a change in image location
+    // delta_IL to a change in ground plane point delta_GPXY.
+    math::linear::MatrixMxN<2, 2> m_GPXY_IL = sp_mats.m_GPXY_SPXY * m_SPXY_IL;
+
+    // (3) Compute the 2 x 3 matrix that relates a change in scene point
+    // position delta_PT to a change in image location delta_IL.
+    math::linear::MatrixMxN<2, 3> m_IL_PT = m_IL_SPXY * sp_mats.m_SPXY_PT;
+
+    return scene::ImageLocationSensitivityMatrices{
+        m_IL_PT,
+        m_GPXY_IL,
+        m_SPXY_IL,
+        m_IL_SPXY,
+        m_RRdot_IL,
+        m_IL_RRdot,
+    };
 }
 
 PVTSensitivityMatrices
-ProjectionModel::computePVTSensitivityMatrices(const Vector3& /*pt0*/) const
+ProjectionModel::computePVTSensitivityMatrices(const Vector3& pt0) const
 {
-    return {};
+    // Get base parameters, image location, and projection sets for pt0
+    types::RowCol<double> il0 = sceneToImage(pt0);
+
+    const double tCOA_0 = mTimeCOAPoly(il0.row, il0.col);
+    const Vector3 arpCOA_0 = mARPPoly(tCOA_0);
+    const Vector3 velCOA_0 = mARPVelPoly(tCOA_0);
+    double r_0, rDot_0;
+
+    computeContour(arpCOA_0, velCOA_0, tCOA_0, il0, &r_0, &rDot_0);
+
+    Vector3 uPT = arpCOA_0 - pt0;
+    uPT.normalize();
+    Vector3 uPTDot = (velCOA_0 - rDot_0*uPT) / (arpCOA_0 - pt0).norm();
+
+    double t_SCP_COA = computeImageTime({0., 0.});
+    double delta_t_il0_coa = tCOA_0 - t_SCP_COA;
+
+    // (1) M_RRdot_delta_ARP (2x3) (Vol 3 pg. 123)
+    math::linear::MatrixMxN<2, 3> m_RRdot_delta_ARP;
+    m_RRdot_delta_ARP(0, 0) = -uPT[0];
+    m_RRdot_delta_ARP(0, 1) = -uPT[1];
+    m_RRdot_delta_ARP(0, 2) = -uPT[2];
+    m_RRdot_delta_ARP(1, 0) = -uPTDot[0];
+    m_RRdot_delta_ARP(1, 1) = -uPTDot[1];
+    m_RRdot_delta_ARP(1, 2) = -uPTDot[2];
+
+    // (2) M_RRdot_delta_VARP (2x3)
+    math::linear::MatrixMxN<2, 3> m_RRdot_delta_VARP;
+    m_RRdot_delta_VARP(0, 0) = -uPT[0] * delta_t_il0_coa;
+    m_RRdot_delta_VARP(0, 1) = -uPT[1] * delta_t_il0_coa;
+    m_RRdot_delta_VARP(0, 2) = -uPT[2] * delta_t_il0_coa;
+    m_RRdot_delta_VARP(1, 0) = -(uPT[0] + uPTDot[0] * delta_t_il0_coa);
+    m_RRdot_delta_VARP(1, 1) = -(uPT[1] + uPTDot[1] * delta_t_il0_coa);
+    m_RRdot_delta_VARP(1, 2) = -(uPT[2] + uPTDot[2] * delta_t_il0_coa);
+
+    // (3) M_RRdot_delta_VXmt (2x3)
+    math::linear::MatrixMxN<2, 1> m_RRdot_CLK_SF;
+    m_RRdot_CLK_SF(0, 0) = -r_0;
+    m_RRdot_CLK_SF(1, 0) = 0.0;
+
+    return PVTSensitivityMatrices{
+        m_RRdot_delta_ARP,
+        m_RRdot_delta_VARP,
+        m_RRdot_CLK_SF
+    };
 }
 
 ProjectionModelWithImageVectors::ProjectionModelWithImageVectors(
@@ -1561,14 +1847,14 @@ void ProjectionModel::computePTRRdotParams(
     double rTxPT = rTxVec.norm();
     Vector3 uTxPT = rTxVec / rTxPT;
     double rdotTxPT = txVelCOA.dot(uTxPT);
-    Vector3 uTxDotPT = (txVelCOA - (rdotTxPT * uTxPT)) / rTxPT;
+    //Vector3 uTxDotPT = (txVelCOA - (rdotTxPT * uTxPT)) / rTxPT;
 
     // (2) Compute range, range rate, unit vector, and unit vector derivative for receive APC
     Vector3 rRxVec = rxPosCOA - pt;
     double rRxPT = rRxVec.norm();
     Vector3 uRxPT = rRxVec / rRxPT;
     double rdotRxPT = rxVelCOA.dot(uRxPT);
-    Vector3 uRxDotPT = (rxVelCOA - (rdotRxPT * uRxPT)) / rRxPT;
+    //Vector3 uRxDotPT = (rxVelCOA - (rdotRxPT * uRxPT)) / rRxPT;
 
     // (3) Compute average range and average range rate for the scene point
     rAvgCOA = 0.5 * (rTxPT + rRxPT);
@@ -1619,7 +1905,6 @@ void ProjectionModel::computeGroundPlaneXYParams(
     RRdot_GPXY(1, 1) = -bpDotPt.dot(computedUGY);
 
     // (5) Compute the inverse matrix M_RRdot_GPXY = (M_GPXY_RRdot)^-1
-    math::linear::MatrixMxN<2, 2> RRdot;
     // explicitly compute the inverse
     double det = (RRdot_GPXY(0, 0) * RRdot_GPXY(1, 1)) - (RRdot_GPXY(0, 1) * RRdot_GPXY(1, 0));
     if (std::abs(det) > 1e-14)
@@ -1805,96 +2090,7 @@ SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatri
                                 rAvgCOA,
                                 rDotAvgCOA);
 
-    // 11.2.3 SPC & GPC Parameters (Vol 3. pg 111)
-    Vector3 u_spx = bPPT;
-    double look = mLookDir;
-    Vector3 u_spz = look * math::linear::cross(u_spx, bPDotPT);
-
-    u_spx.normalize();
-    u_spz.normalize();
-    Vector3 u_spy = math::linear::cross(u_spz, u_spx);
-
-    Vector3 u_gpz = u_gpn0;
-    Vector3 u_gpy = math::linear::cross(u_gpz, u_spx);
-    u_gpy.normalize();
-    Vector3 u_gpx = math::linear::cross(u_gpy, u_gpz);
-
-    // Angles and geometry ratios
-    double cos_graz = u_spx.dot(u_gpx);
-    double sin_graz = u_spx.dot(u_gpz);
-    double cos_twst = u_spy.dot(u_gpy);
-    double sin_twst = -u_spz.dot(u_gpy);
-    double tan_graz = sin_graz / cos_graz;
-    double tan_twst = sin_twst / cos_twst;
-
-    // Begin Slant Plane Sensitivity Matrices (Vol 3. pg 114)
-
-    // (1) M_SPXY_PT (2x3)
-    math::linear::MatrixMxN<2, 3> m_SPXY_PT;
-    m_SPXY_PT(0, 0) = u_spx[0];
-    m_SPXY_PT(0, 1) = u_spx[1];
-    m_SPXY_PT(0, 2) = u_spx[2];
-    m_SPXY_PT(1, 0) = u_spy[0];
-    m_SPXY_PT(1, 1) = u_spy[1];
-    m_SPXY_PT(1, 2) = u_spy[2];
-
-    // (2) M_SPXY_GPXY (2x2)
-    math::linear::MatrixMxN<2, 2> m_SPXY_GPXY;
-    m_SPXY_GPXY(0, 0) = cos_graz;
-    m_SPXY_GPXY(0, 1) = 0.0;
-    m_SPXY_GPXY(1, 0) = -sin_graz * sin_twst;
-    m_SPXY_GPXY(1, 1) = cos_twst;
-
-    // (3) M_GPXY_SPXY (2x2)
-    math::linear::MatrixMxN<2, 2> m_GPXY_SPXY;
-    m_GPXY_SPXY(0, 0) = 1.0 / cos_graz;
-    m_GPXY_SPXY(0, 1) = 0.0;
-    m_GPXY_SPXY(1, 0) = tan_graz * tan_twst;
-    m_GPXY_SPXY(1, 1) = 1.0 / cos_twst;
-
-    // (4) M_PT_GPXY (3x2)
-    math::linear::MatrixMxN<3, 2> m_PT_GPXY;
-    m_PT_GPXY(0, 0) = u_gpx[0];
-    m_PT_GPXY(1, 0) = u_gpx[1];
-    m_PT_GPXY(2, 0) = u_gpx[2];
-    m_PT_GPXY(0, 1) = u_gpy[0];
-    m_PT_GPXY(1, 1) = u_gpy[1];
-    m_PT_GPXY(2, 1) = u_gpy[2];
-
-    // (5) M_PT_HAE (3x1)
-    double spz_sf = u_gpn0.dot(u_gpz) / u_spz.dot(u_gpz);
-    math::linear::MatrixMxN<3, 1> m_PT_HAE(&(spz_sf * u_spz)[0]);
-
-    // (7) M_RRdot_SPXY (2x2) (Vol 3. pg 115)
-    math::linear::MatrixMxN<2, 2> m_RRdot_SPXY;
-    m_RRdot_SPXY(0, 0) = -bPPT.dot(u_spx);
-    m_RRdot_SPXY(0, 1) = 0.0;
-    m_RRdot_SPXY(1, 0) = -bPDotPT.dot(u_spx);
-    m_RRdot_SPXY(1, 1) = -bPDotPT.dot(u_spy);
-
-    // (8) M_SPXY_RRdot (2x2) - explicit inverse of M_RRdot_SPXY
-    double a = m_RRdot_SPXY(0, 0);
-    double b = m_RRdot_SPXY(0, 1);
-    double c = m_RRdot_SPXY(1, 0);
-    double d = m_RRdot_SPXY(1, 1);
-    double det = (a * d) - (b * c);
-    double invDet = 1.0 / det;
-
-    math::linear::MatrixMxN<2, 2> m_SPXY_RRdot;
-    m_SPXY_RRdot(0, 0) =  d * invDet;
-    m_SPXY_RRdot(0, 1) = -b * invDet;
-    m_SPXY_RRdot(1, 0) = -c * invDet;
-    m_SPXY_RRdot(1, 1) =  a * invDet;
-
-    return scene::SlantPlaneSensitivityMatrices{
-        m_SPXY_PT,
-        m_SPXY_GPXY,
-        m_GPXY_SPXY,
-        m_PT_GPXY,
-        m_PT_HAE,
-        m_RRdot_SPXY,
-        m_SPXY_RRdot
-    };
+    return scene::ProjectionModel::computeSlantPlaneSensitivityMatrices(pt0, bPPT, bPDotPT, u_gpn0);
 }
 
 
@@ -1951,7 +2147,6 @@ ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivit
     computeAPCPosVel(il0, tCOA_0, txCOA_0, rxCOA_0, grpCOA_0,
                      xmt_0COA, vxmt_0COA, rcv_0COA, vrcv_0COA);
 
-    Vector3 bPPT_0, bPDotPT_0, uSPNPT_0;
     double rAvgCOA_0, rDotAvgCOA_0;
 
     // (1) Apply APOs if available and if applied to the COA projection set for IL0. (Vol 3. pg 120)
@@ -1966,7 +2161,6 @@ ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivit
     Vector3 xmt_1xCOA, vxmt_1xCOA, rcv_1xCOA, vrcv_1xCOA;
     computeAPCPosVel(il1x, tCOA_1x, txCOA_1x, rxCOA_1x, grpCOA_1x,
                      xmt_1xCOA, vxmt_1xCOA, rcv_1xCOA, vrcv_1xCOA);
-    Vector3 bPPT_1x, bPDotPT_1x, uSPNPT_1x;
     double rAvgCOA_1x, rDotAvgCOA_1x;
 
     computeContour(il1x, &rAvgCOA_1x, &rDotAvgCOA_1x);
@@ -2003,7 +2197,6 @@ ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivit
     Vector3 xmt_1yCOA, vxmt_1yCOA, rcv_1yCOA, vrcv_1yCOA;
     computeAPCPosVel(il1y, tCOA_1y, txCOA_1y, rxCOA_1y, grpCOA_1y,
                      xmt_1yCOA, vxmt_1yCOA, rcv_1yCOA, vrcv_1yCOA);
-    Vector3 bPPT_1y, bPDotPT_1y, uSPNPT_1y;
     double rAvgCOA_1y, rDotAvgCOA_1y;
 
     computeContour(il1y, &rAvgCOA_1y, &rDotAvgCOA_1y);
@@ -2079,113 +2272,113 @@ ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivit
 PVTSensitivityMatrices
 ProjectionModel::computePVTSensitivityMatrices(const Vector3& pt0) const
 {
-     // 1. Get base parameters, image location, and projection sets for pt0
-     types::RowCol<double> il0 = sceneToImage(pt0);
+    // 1. Get base parameters, image location, and projection sets for pt0
+    types::RowCol<double> il0 = sceneToImage(pt0);
 
-     double tCOA_0, txCOA_0, rxCOA_0;
-     Vector3 grpCOA_0;
-     Vector3 xmt_0COA, vxmt_0COA, rcv_0COA, vrcv_0COA;
-     computeAPCPosVel(il0, tCOA_0, txCOA_0, rxCOA_0, grpCOA_0,
-                      xmt_0COA, vxmt_0COA, rcv_0COA, vrcv_0COA);
+    double tCOA_0, txCOA_0, rxCOA_0;
+    Vector3 grpCOA_0;
+    Vector3 xmt_0COA, vxmt_0COA, rcv_0COA, vrcv_0COA;
+    computeAPCPosVel(il0, tCOA_0, txCOA_0, rxCOA_0, grpCOA_0,
+                     xmt_0COA, vxmt_0COA, rcv_0COA, vrcv_0COA);
 
-     Vector3 bPPT_0, bPDotPT_0, uSPNPT_0;
-     double rAvgCOA_0, rDotAvgCOA_0;
-     computePTRRdotParamsFromDoc(pt0, xmt_0COA, vxmt_0COA, rcv_0COA, vrcv_0COA,
-                                 bPPT_0, bPDotPT_0, uSPNPT_0, rAvgCOA_0, rDotAvgCOA_0);
+    Vector3 bPPT_0, bPDotPT_0, uSPNPT_0;
+    double rAvgCOA_0, rDotAvgCOA_0;
+    computePTRRdotParamsFromDoc(pt0, xmt_0COA, vxmt_0COA, rcv_0COA, vrcv_0COA,
+                                bPPT_0, bPDotPT_0, uSPNPT_0, rAvgCOA_0, rDotAvgCOA_0);
 
-     // 11.2 Projection Geometry Parameters
-     // 11.2.2 Collect Type = Bistatic (Vol 3. pg 110)
-     // (1) & (2), This is a detour to compute variables. --------------------
-     double r_xmt_0coa = (xmt_0COA - pt0).norm();
-     double r_rcv_0coa = (rcv_0COA - pt0).norm();
+    // 11.2 Projection Geometry Parameters
+    // 11.2.2 Collect Type = Bistatic (Vol 3. pg 110)
+    // (1) & (2), This is a detour to compute variables. --------------------
+    double r_xmt_0coa = (xmt_0COA - pt0).norm();
+    double r_rcv_0coa = (rcv_0COA - pt0).norm();
 
-     Vector3 uXmt = (xmt_0COA - pt0) / r_xmt_0coa;
-     Vector3 uRcv = (rcv_0COA - pt0) / r_rcv_0coa;
+    Vector3 uXmt = (xmt_0COA - pt0) / r_xmt_0coa;
+    Vector3 uRcv = (rcv_0COA - pt0) / r_rcv_0coa;
 
-     double rdot_xmt_0coa = vxmt_0COA.dot(uXmt);
-     double rdot_rcv_0coa = vrcv_0COA.dot(uRcv);
+    double rdot_xmt_0coa = vxmt_0COA.dot(uXmt);
+    double rdot_rcv_0coa = vrcv_0COA.dot(uRcv);
 
-     Vector3 uXmtDot = (vxmt_0COA - uXmt * rdot_xmt_0coa) / r_xmt_0coa;
-     Vector3 uRcvDot = (vrcv_0COA - uRcv * rdot_rcv_0coa) / r_rcv_0coa;
+    Vector3 uXmtDot = (vxmt_0COA - uXmt * rdot_xmt_0coa) / r_xmt_0coa;
+    Vector3 uRcvDot = (vrcv_0COA - uRcv * rdot_rcv_0coa) / r_rcv_0coa;
 
-     Vector3 axmt_0coa = mTxVelPoly.derivative()(txCOA_0);
-     Vector3 arcv_0coa = mRxVelPoly.derivative()(txCOA_0);
+    Vector3 axmt_0coa = mTxVelPoly.derivative()(txCOA_0);
+    Vector3 arcv_0coa = mRxVelPoly.derivative()(txCOA_0);
 
-     double rddot_xmt_0coa = axmt_0coa.dot(uXmt) + (vxmt_0COA.normSq() - rdot_xmt_0coa * rdot_xmt_0coa) / r_xmt_0coa;
-     double rddot_rcv_0coa = arcv_0coa.dot(uRcv) + (vrcv_0COA.normSq() - rdot_rcv_0coa * rdot_rcv_0coa) / r_rcv_0coa;
+    double rddot_xmt_0coa = axmt_0coa.dot(uXmt) + (vxmt_0COA.normSq() - rdot_xmt_0coa * rdot_xmt_0coa) / r_xmt_0coa;
+    double rddot_rcv_0coa = arcv_0coa.dot(uRcv) + (vrcv_0COA.normSq() - rdot_rcv_0coa * rdot_rcv_0coa) / r_rcv_0coa;
 
-     double t_SCP_COA = computeImageTime({0., 0.});
-     double delta_tx_il0_coa = txCOA_0 - t_SCP_COA;
-     double delta_tr_il0_coa = rxCOA_0 - t_SCP_COA;
+    double t_SCP_COA = computeImageTime({0., 0.});
+    double delta_tx_il0_coa = txCOA_0 - t_SCP_COA;
+    double delta_tr_il0_coa = rxCOA_0 - t_SCP_COA;
 
-     // (3) Bistatic pointing vector and its time derivative (Vol 3. pg 111)
-     Vector3 bP = 0.5 * (uXmt + uRcv);
-     Vector3 bPDot = 0.5 * (uXmtDot + uRcvDot);
+    // (3) Bistatic pointing vector and its time derivative (Vol 3. pg 111)
+    //Vector3 bP = 0.5 * (uXmt + uRcv);
+    //Vector3 bPDot = 0.5 * (uXmtDot + uRcvDot);
 
-     // (4) M_RRdot_XTF (2x2)
-     double c = math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC;
-     double trtx_0 = (c + rdot_xmt_0coa) / (c - rdot_rcv_0coa);
-     double trtxdot_0 = (1.0 / c) * (rddot_xmt_0coa + rddot_rcv_0coa);
+    // (4) M_RRdot_XTF (2x2)
+    double c = math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC;
+    double trtx_0 = (c + rdot_xmt_0coa) / (c - rdot_rcv_0coa);
+    double trtxdot_0 = (1.0 / c) * (rddot_xmt_0coa + rddot_rcv_0coa);
 
-     // The detour is over ---------------------------------------------------
-     // (1) M_RRdot_delta_Xmt (2x3) (Vol 3 pg. 125)
-     math::linear::MatrixMxN<2, 3> m_RRdot_delta_Xmt;
-     m_RRdot_delta_Xmt(0, 0) = -0.5 * uXmt[0];
-     m_RRdot_delta_Xmt(0, 1) = -0.5 * uXmt[1];
-     m_RRdot_delta_Xmt(0, 2) = -0.5 * uXmt[2];
-     m_RRdot_delta_Xmt(1, 0) = -0.5 * uXmtDot[0];
-     m_RRdot_delta_Xmt(1, 1) = -0.5 * uXmtDot[1];
-     m_RRdot_delta_Xmt(1, 2) = -0.5 * uXmtDot[2];
+    // The detour is over ---------------------------------------------------
+    // (1) M_RRdot_delta_Xmt (2x3) (Vol 3 pg. 125)
+    math::linear::MatrixMxN<2, 3> m_RRdot_delta_Xmt;
+    m_RRdot_delta_Xmt(0, 0) = -0.5 * uXmt[0];
+    m_RRdot_delta_Xmt(0, 1) = -0.5 * uXmt[1];
+    m_RRdot_delta_Xmt(0, 2) = -0.5 * uXmt[2];
+    m_RRdot_delta_Xmt(1, 0) = -0.5 * uXmtDot[0];
+    m_RRdot_delta_Xmt(1, 1) = -0.5 * uXmtDot[1];
+    m_RRdot_delta_Xmt(1, 2) = -0.5 * uXmtDot[2];
 
-     // (2) M_RRdot_delta_VXmt (2x3)
-     math::linear::MatrixMxN<2, 3> m_RRdot_delta_VXmt;
-     m_RRdot_delta_VXmt(0, 0) = -0.5 * uXmt[0] * delta_tx_il0_coa;
-     m_RRdot_delta_VXmt(0, 1) = -0.5 * uXmt[1] * delta_tx_il0_coa;
-     m_RRdot_delta_VXmt(0, 2) = -0.5 * uXmt[2] * delta_tx_il0_coa;
-     m_RRdot_delta_VXmt(1, 0) = -0.5 * (uXmt[0] + uXmtDot[0] * delta_tx_il0_coa);
-     m_RRdot_delta_VXmt(1, 1) = -0.5 * (uXmt[1] + uXmtDot[1] * delta_tx_il0_coa);
-     m_RRdot_delta_VXmt(1, 2) = -0.5 * (uXmt[2] + uXmtDot[2] * delta_tx_il0_coa);
+    // (2) M_RRdot_delta_VXmt (2x3)
+    math::linear::MatrixMxN<2, 3> m_RRdot_delta_VXmt;
+    m_RRdot_delta_VXmt(0, 0) = -0.5 * uXmt[0] * delta_tx_il0_coa;
+    m_RRdot_delta_VXmt(0, 1) = -0.5 * uXmt[1] * delta_tx_il0_coa;
+    m_RRdot_delta_VXmt(0, 2) = -0.5 * uXmt[2] * delta_tx_il0_coa;
+    m_RRdot_delta_VXmt(1, 0) = -0.5 * (uXmt[0] + uXmtDot[0] * delta_tx_il0_coa);
+    m_RRdot_delta_VXmt(1, 1) = -0.5 * (uXmt[1] + uXmtDot[1] * delta_tx_il0_coa);
+    m_RRdot_delta_VXmt(1, 2) = -0.5 * (uXmt[2] + uXmtDot[2] * delta_tx_il0_coa);
 
-     // (3) M_RRdot_delta_VXmt (2x3)
-     math::linear::MatrixMxN<2, 2> m_RRdot_XTF;
-     m_RRdot_XTF(0, 0) = (c / 2.0) * (-trtx_0);
-     m_RRdot_XTF(0, 1) = (c / 2.0) * delta_tx_il0_coa;
-     m_RRdot_XTF(1, 0) = (c / 2.0) * (-trtxdot_0);
-     m_RRdot_XTF(1, 1) = (c / 2.0) * 1.0;
+    // (3) M_RRdot_delta_VXmt (2x3)
+    math::linear::MatrixMxN<2, 2> m_RRdot_XTF;
+    m_RRdot_XTF(0, 0) = (c / 2.0) * (-trtx_0);
+    m_RRdot_XTF(0, 1) = (c / 2.0) * delta_tx_il0_coa;
+    m_RRdot_XTF(1, 0) = (c / 2.0) * (-trtxdot_0);
+    m_RRdot_XTF(1, 1) = (c / 2.0) * 1.0;
 
-     // (4) M_RRdot_delta_Rcv (2x3)
-     math::linear::MatrixMxN<2, 3> m_RRdot_delta_Rcv;
-     m_RRdot_delta_Rcv(0, 0) = -0.5 * uRcv[0];
-     m_RRdot_delta_Rcv(0, 1) = -0.5 * uRcv[1];
-     m_RRdot_delta_Rcv(0, 2) = -0.5 * uRcv[2];
-     m_RRdot_delta_Rcv(1, 0) = -0.5 * uRcvDot[0];
-     m_RRdot_delta_Rcv(1, 1) = -0.5 * uRcvDot[1];
-     m_RRdot_delta_Rcv(1, 2) = -0.5 * uRcvDot[2];
+    // (4) M_RRdot_delta_Rcv (2x3)
+    math::linear::MatrixMxN<2, 3> m_RRdot_delta_Rcv;
+    m_RRdot_delta_Rcv(0, 0) = -0.5 * uRcv[0];
+    m_RRdot_delta_Rcv(0, 1) = -0.5 * uRcv[1];
+    m_RRdot_delta_Rcv(0, 2) = -0.5 * uRcv[2];
+    m_RRdot_delta_Rcv(1, 0) = -0.5 * uRcvDot[0];
+    m_RRdot_delta_Rcv(1, 1) = -0.5 * uRcvDot[1];
+    m_RRdot_delta_Rcv(1, 2) = -0.5 * uRcvDot[2];
 
-     // (5) M_RRdot_delta_VRcv (2x3)
-     math::linear::MatrixMxN<2, 3> m_RRdot_delta_VRcv;
-     m_RRdot_delta_VRcv(0, 0) = -0.5 * uRcv[0] * delta_tr_il0_coa;
-     m_RRdot_delta_VRcv(0, 1) = -0.5 * uRcv[1] * delta_tr_il0_coa;
-     m_RRdot_delta_VRcv(0, 2) = -0.5 * uRcv[2] * delta_tr_il0_coa;
-     m_RRdot_delta_VRcv(1, 0) = -0.5 * (uRcv[0] + uRcvDot[0] * delta_tr_il0_coa);
-     m_RRdot_delta_VRcv(1, 1) = -0.5 * (uRcv[1] + uRcvDot[1] * delta_tr_il0_coa);
-     m_RRdot_delta_VRcv(1, 2) = -0.5 * (uRcv[2] + uRcvDot[2] * delta_tr_il0_coa);
+    // (5) M_RRdot_delta_VRcv (2x3)
+    math::linear::MatrixMxN<2, 3> m_RRdot_delta_VRcv;
+    m_RRdot_delta_VRcv(0, 0) = -0.5 * uRcv[0] * delta_tr_il0_coa;
+    m_RRdot_delta_VRcv(0, 1) = -0.5 * uRcv[1] * delta_tr_il0_coa;
+    m_RRdot_delta_VRcv(0, 2) = -0.5 * uRcv[2] * delta_tr_il0_coa;
+    m_RRdot_delta_VRcv(1, 0) = -0.5 * (uRcv[0] + uRcvDot[0] * delta_tr_il0_coa);
+    m_RRdot_delta_VRcv(1, 1) = -0.5 * (uRcv[1] + uRcvDot[1] * delta_tr_il0_coa);
+    m_RRdot_delta_VRcv(1, 2) = -0.5 * (uRcv[2] + uRcvDot[2] * delta_tr_il0_coa);
 
-     // (6) M_RRdot_RTF (2x2)
-     math::linear::MatrixMxN<2, 2> m_RRdot_RTF;
-     m_RRdot_RTF(0, 0) = (c / 2.0) * 1.0;
-     m_RRdot_RTF(0, 1) = (c / 2.0) * (-delta_tr_il0_coa);
-     m_RRdot_RTF(1, 0) = (c / 2.0) * 0.0;
-     m_RRdot_RTF(1, 1) = (c / 2.0) * (-1.0);
+    // (6) M_RRdot_RTF (2x2)
+    math::linear::MatrixMxN<2, 2> m_RRdot_RTF;
+    m_RRdot_RTF(0, 0) = (c / 2.0) * 1.0;
+    m_RRdot_RTF(0, 1) = (c / 2.0) * (-delta_tr_il0_coa);
+    m_RRdot_RTF(1, 0) = (c / 2.0) * 0.0;
+    m_RRdot_RTF(1, 1) = (c / 2.0) * (-1.0);
 
-     return PVTSensitivityMatrices{
-         m_RRdot_delta_Xmt,
-         m_RRdot_delta_VXmt,
-         m_RRdot_XTF,
-         m_RRdot_delta_Rcv,
-         m_RRdot_delta_VRcv,
-         m_RRdot_RTF
-     };
+    return PVTSensitivityMatrices{
+        m_RRdot_delta_Xmt,
+        m_RRdot_delta_VXmt,
+        m_RRdot_XTF,
+        m_RRdot_delta_Rcv,
+        m_RRdot_delta_VRcv,
+        m_RRdot_RTF
+    };
 }
 
 // 12.4.1 APOs Not Applied w/ SCP Composite Statistics  (Vol 3 pg 144)

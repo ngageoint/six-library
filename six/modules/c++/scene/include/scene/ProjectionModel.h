@@ -286,7 +286,11 @@ public:
     virtual
     AdjustableParams getBlankParameters() const = 0;
 
-    // 12.2 Projection Sensitivity Parameters (1) and (2) SICD Vol 3. IPDD pg 136
+    SlantPlaneSensitivityMatrices computeSlantPlaneSensitivityMatrices(
+            const Vector3& pt0,
+            const Vector3& P,
+            const Vector3& PDot,
+            const Vector3& u_gpn0) const;
 
     virtual SlantPlaneSensitivityMatrices computeSlantPlaneSensitivityMatrices(
             const Vector3& pt0,
@@ -374,7 +378,7 @@ struct PVTSensitivityMatrices
 {
     math::linear::MatrixMxN<2, 3> m_RRdot_delta_ARP;
     math::linear::MatrixMxN<2, 3> m_RRdot_delta_VARP;
-    math::linear::MatrixMxN<2, 2> m_RRdot_clk_SF;
+    math::linear::MatrixMxN<2, 1> m_RRdot_clk_SF;
 };
 
 class SIX_SCENE_API ProjectionModel : public scene::ProjectionModel
