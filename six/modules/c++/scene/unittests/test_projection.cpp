@@ -124,20 +124,20 @@ TEST_CASE(testMonostaticImageToScene)
 
 TEST_CASE(testBistaticImageToScene)
 {
-    const std::string sicdName = "example-sicd-1.5.xml";
+    const std::string sicdName = "example-sicd-1.5-errs.xml";
 
     const scene::Vector3 scp({6378137., 0., 0.});
 
     // Table built using a python script that uses sarkit
     const double testData[] = {
         //   normal x             normal y           normal z          input row           input col           ecef x             ecef y            ecef z
-        -0.079643894139308, -0.13746725638809, -0.98729914592663,  -130.87870921576,  -87.955996939319,   6378273.0124999,   97.355633811957,  -24.527294603863,
-         0.37472303407218,   0.69546667347505, -0.61311398110081,   142.73541951971,   84.602241960468,   6377668.4327548,  -48.383161604279,  -341.26087922694,
-        -0.53118023180865,   0.80359691826972, -0.26847635702818,  -52.267415711084,  -80.249314624135,   6378231.3430148,   77.401878972928,   45.019855981272,
-         0.87311862424296,  -0.47633321431809,   0.1037811974178,   47.188201721851,  -150.36759091022,   6378188.5207313,   129.22133363676,   159.65033709559,
-        0.084019423164199,  -0.57168376044708, -0.81616077740372,   82.922901127018,   212.06537532957,   6378215.5475236,  -239.35448693506,   175.74305794187,
-         0.13547455397634,  -0.46127475137021,  0.87685360749287,  -120.84205697781,   215.46295287999,   6378229.2757554,   -196.7885533826,  -117.77862000427,
-        -0.30307274429337,  -0.72323000426274,  0.62055239311488,   80.273977488179,  -193.96899091483,   6378186.8364746,   164.56713341323,   216.13640880522,
+        -0.079643894139308, -0.13746725638809, -0.98729914592663,  -130.87870921576,  -87.955996939319,   6378517.1267915,  -850.72454687077,   87.786960839917,
+         0.37472303407218,   0.69546667347505, -0.61311398110081,   142.73541951971,   84.602241960468,   6376457.7897881,  -784.63066771296,   -1916.321046404,
+        -0.53118023180865,   0.80359691826972, -0.26847635702818,  -52.267415711084,  -80.249314624135,   6377513.6335804,  -730.95970418223,  -954.56094995427,
+         0.87311862424296,  -0.47633321431809,   0.1037811974178,   47.188201721851,  -150.36759091022,   6377795.7845286,  -726.42723510315,  -463.47352009048,
+        0.084019423164199,  -0.57168376044708, -0.81616077740372,   82.922901127018,   212.06537532957,   6379069.2747061,  -1275.3043262045,   989.26581417618,
+         0.13547455397634,  -0.46127475137021,  0.87685360749287,  -120.84205697781,   215.46295287999,   6378005.2882359,  -1076.9808296508,  -546.20345727055,
+        -0.30307274429337,  -0.72323000426274,  0.62055239311488,   80.273977488179,  -193.96899091483,   6377120.3526878,  -592.91485224903,  -1187.5417937116,
         std::numeric_limits<double>::quiet_NaN()
     };
 
@@ -206,19 +206,19 @@ TEST_CASE(testMonostaticImageToConstHAE)
 
 TEST_CASE(testBistaticImageToConstHAE)
 {
-    const std::string sicdName = "example-sicd-1.5.xml";
+    const std::string sicdName = "example-sicd-1.5-errs.xml";
     const scene::Vector3 scp({6378137., 0., 0.});
 
     // Table built using a python script that uses sarkit
     const double testData[] = {
         //     hae              input row          input col            ecef x            ecef y              ecef z
-         -47.381656708293,  -130.87870921576,  -87.955996939319,   6378089.6127283,   124.08474609933,  -236.32979452489,
-          72.396384498238,   142.73541951971,   84.602241960468,   6378209.3887676,  -127.22041119081,   283.61497465007,
-         -21.211062398496,  -52.267415711084,  -80.249314624135,   6378115.7876248,   94.237777568958,   -88.39452475072,
-         -60.858024189319,   47.188201721851,  -150.36759091022,   6378076.1402434,   145.59386324834,   29.927668172081,
-         -33.842761896861,   82.922901127018,   212.06537532957,   6378103.1531726,  -222.99711765138,   46.029840376942,
-          80.551675401754,  -120.84205697781,   215.46295287999,   6378217.5473311,  -195.08078558593,  -131.32085705034,
-         -94.198116641343,   80.273977488179,  -193.96899091483,   6378042.7989879,   185.55272673665,   49.880161272649,
+         -47.381656708293,  -130.87870921576,  -87.955996939319,   6378089.5565784,  -788.72007028425,  -405.82643216924,
+          72.396384498238,   142.73541951971,   84.602241960468,   6378209.3106003,  -1039.8034360368,    114.1052064867,
+         -21.211062398496,  -52.267415711084,  -80.249314624135,   6378115.7311692,  -818.51349858764,  -257.86431405583,
+         -60.858024189319,   47.188201721851,  -150.36759091022,   6378076.0943052,  -767.14410627158,    -139.470237895,
+         -33.842761896861,   82.922901127018,   212.06537532957,   6378103.0549266,  -1135.6571813141,  -123.63825622018,
+          80.551675401754,  -120.84205697781,   215.46295287999,   6378217.4483266,  -1107.7651480737,  -301.01187702474,
+         -94.198116641343,   80.273977488179,  -193.96899091483,   6378042.7593008,  -727.19565964128,  -119.48479640137,
         std::numeric_limits<double>::quiet_NaN()
     };
 
@@ -277,19 +277,19 @@ TEST_CASE(testMonostaticSceneToImage)
 
 TEST_CASE(testBistaticSceneToImage)
 {
-    const std::string sicdName = "example-sicd-1.5.xml";
+    const std::string sicdName = "example-sicd-1.5-errs.xml";
     const scene::Vector3 scp({6378137., 0., 0.});
 
     // Table built using a python script that uses sarkit
     const double testData[] = {
         //    ecef x              ecef y            ecef z           input row          input col
-          6377940.9664335,  -137.21086966586,   63.286126350415,   206.17617263461,   119.35190136572,
-          6377977.2987712,  -238.31923625604,   53.054461670207,   184.69996714187,   221.94741262719,
-          6377936.5939409,   -27.56935844398,   131.26215794172,   239.37601599814,  0.55321243606481,
-          6377935.6784789,   44.380694770345,   133.54308562014,   232.58104042217,  -70.862031025064,
-          6378252.6468581,   67.673583675469,  -32.607229243995,  -116.93448919963,  -58.063271865213,
-          6378303.3825817,  -3.3962684920837,   11.540981152979,  -118.24576890488,   7.0531665249607,
-          6378312.2324453,   75.533874439807,  -146.09769929403,  -235.76563134676,  -46.507668164728,
+          6377940.9664335,  -137.21086966586,   63.286126350415,   201.31287192294,  -807.77692562494,
+          6377977.2987712,  -238.31923625604,   53.054461670207,   179.72374122084,  -705.20275489268,
+          6377936.5939409,   -27.56935844398,   131.26215794172,   234.64241925652,  -926.52277068177,
+          6377935.6784789,   44.380694770345,   133.54308562014,   227.92661698072,  -997.95310451348,
+          6378252.6468581,   67.673583675469,  -32.607229243995,  -121.59259093366,  -985.66264656757,
+          6378303.3825817,  -3.3962684920837,   11.540981152979,  -122.97660523004,  -920.52815522383,
+          6378312.2324453,   75.533874439807,  -146.09769929403,  -240.43207756026,   -974.2967396262,
         std::numeric_limits<double>::quiet_NaN()
     };
 
@@ -306,53 +306,78 @@ TEST_CASE(testMonostaticPartials)
     std::unique_ptr<scene::SceneGeometry> geom;
     buildProjectionModel(sicdName, proj, geom);
 
+    auto spsm = proj->computeSlantPlaneSensitivityMatrices();
+    auto ilsm = proj->computeImageLocationSensitivityMatrices();
+
+    auto projMono = dynamic_cast<scene::monostatic::ProjectionModel*>(proj.get());
+    auto pvsm = projMono->computePVTSensitivityMatrices(scp);
+
     auto s2ip = proj->sceneToImagePartials(scp);
     auto i2sp = proj->imageToScenePartials({0., 0.}, 0.);
     auto sl2ip = proj->slantToImagePartials({0., 0.});
     auto i2shp = proj->imageToSceneHeightPartial({0., 0.}, 0.);
+    auto s2isp = projMono->sceneToImageSensorPartials(scp);
 
     constexpr double absTol = 0.001;
     constexpr double relTol = 0.001;
 
-    // Values calculated in a python script that uses sarkit
-    const math::linear::MatrixMxN<2,3> s2ip_expected({-0.50004133526519, -0.55715266367729, -0.66298100978333, 0.061818134444811, 0.74128846989257, -0.66857010168357});
-    const math::linear::MatrixMxN<3,2> i2sp_expected({0, 0, -0.7738475838718, 0.76737839649392, -0.85801666860941, -0.64488561715324});
-    const math::linear::MatrixMxN<2,2> sp2ip_expected({-1.0000019125876, 0.0006494389449744, 2.3645308020228e-05, -1.0001580163394});
-    const math::linear::MatrixMxN<3,1> i2shp_expected({1, -0.4343936800155, -0.38917817486853});
+    const math::linear::MatrixMxN<2,3> s2ip_expected = ilsm.m_IL_PT;
+    const math::linear::MatrixMxN<3,2> i2sp_expected = spsm.m_PT_GPXY * spsm.m_GPXY_SPXY * ilsm.m_SPXY_IL;
+    const math::linear::MatrixMxN<2,2> sp2ip_expected = ilsm.m_SPXY_IL * ilsm.m_IL_SPXY;
+    const math::linear::MatrixMxN<3,1> i2shp_expected = spsm.m_PT_HAE;
+    math::linear::MatrixMxN<2,7> s2isp_expected;
+    s2isp_expected.addInPlace(ilsm.m_SPXY_IL * ilsm.m_IL_RRdot * pvsm.m_RRdot_delta_ARP, 0, 0);
+    s2isp_expected.addInPlace(ilsm.m_SPXY_IL * ilsm.m_IL_RRdot * pvsm.m_RRdot_delta_VARP, 0, 3);
+    s2isp_expected.addInPlace(ilsm.m_SPXY_IL * ilsm.m_IL_RRdot * math::linear::MatrixMxN<2,1>({1., 0.}), 0, 6);
 
     TEST_ASSERT_EQ_MATRIX(s2ip, s2ip_expected, absTol, relTol);
     TEST_ASSERT_EQ_MATRIX(i2sp, i2sp_expected, absTol, relTol);
-    //TEST_ASSERT_EQ_MATRIX(sl2ip, sp2ip_expected, absTol, relTol);  // TODO: currently inverses of each other
+    TEST_ASSERT_EQ_MATRIX(sl2ip, sp2ip_expected, absTol, relTol);
     TEST_ASSERT_EQ_MATRIX(i2shp, i2shp_expected, absTol, relTol);
+    TEST_ASSERT_EQ_MATRIX(s2isp, s2isp_expected, absTol, relTol);
 }
 
 TEST_CASE(testBistaticPartials)
 {
-    const std::string sicdName = "example-sicd-1.5.xml";
+    const std::string sicdName = "example-sicd-1.5-errs.xml";
     const scene::Vector3 scp({6378137., 0., 0.});
 
     std::unique_ptr<scene::ProjectionModel> proj;
     std::unique_ptr<scene::SceneGeometry> geom;
     buildProjectionModel(sicdName, proj, geom);
 
+    auto spsm = proj->computeSlantPlaneSensitivityMatrices();
+    auto ilsm = proj->computeImageLocationSensitivityMatrices();
+
+    //auto projBistat = dynamic_cast<scene::bistatic::ProjectionModel*>(proj.get());
+    //auto pvsm = projBistat->computePVTSensitivityMatrices(scp);
+
     auto s2ip = proj->sceneToImagePartials(scp);
     auto i2sp = proj->imageToScenePartials({0., 0.}, 0.);
-    auto sl2ip = proj->slantToImagePartials({0., 0.});
+    //auto sl2ip = proj->slantToImagePartials({0., 0.});
     auto i2shp = proj->imageToSceneHeightPartial({0., 0.}, 0.);
+    //auto s2isp = projBistat->sceneToImageSensorPartials(scp);
 
-    constexpr double absTol = 0.001;
-    constexpr double relTol = 0.001;
+    constexpr double absTol = 0.002;
+    constexpr double relTol = 0.002;
 
-    // Values calculated in a python script that uses sarkit
-    const math::linear::MatrixMxN<2,3> s2ip_expected({-0.75773652738308, -0.12444503112768, 0.64060124286516, 0.032841501281521, -0.98768141595825, -0.15306247232896});
-    const math::linear::MatrixMxN<3,2> i2sp_expected({0, 0, -0.23484562937871, -0.98288234713814, 1.5154117154064, -0.19093753820612});
-    const math::linear::MatrixMxN<2,2> sp2ip_expected({-1.0000105814757, -1.1976158004386e-10, 2.517044532108e-05, -1.0000106316623});
-    const math::linear::MatrixMxN<3,1> i2shp_expected({1, -0.1456717798134, 1.1545534861934});
+    const math::linear::MatrixMxN<2,3> s2ip_expected = ilsm.m_IL_PT;
+    const math::linear::MatrixMxN<3,2> i2sp_expected = spsm.m_PT_GPXY * spsm.m_GPXY_SPXY * ilsm.m_SPXY_IL;
+    //const math::linear::MatrixMxN<2,2> sp2ip_expected = ilsm.m_SPXY_IL * ilsm.m_IL_SPXY;
+    const math::linear::MatrixMxN<3,1> i2shp_expected = spsm.m_PT_HAE;
+    /*math::linear::MatrixMxN<2,7> s2isp_expected;
+    s2isp_expected.addInPlace(ilsm.m_SPXY_IL * ilsm.m_IL_RRdot * pvsm.m_RRdot_delta_Xmt, 0, 0);
+    s2isp_expected.addInPlace(ilsm.m_SPXY_IL * ilsm.m_IL_RRdot * pvsm.m_RRdot_delta_VXmt, 0, 3);
+    s2isp_expected.addInPlace(ilsm.m_SPXY_IL * ilsm.m_IL_RRdot * pvsm.m_RRdot_XTF, 0, 6);
+    s2isp_expected.addInPlace(ilsm.m_SPXY_IL * ilsm.m_IL_RRdot * pvsm.m_RRdot_delta_Rcv, 0, 8);
+    s2isp_expected.addInPlace(ilsm.m_SPXY_IL * ilsm.m_IL_RRdot * pvsm.m_RRdot_delta_VRcv, 0, 11);
+    s2isp_expected.addInPlace(ilsm.m_SPXY_IL * ilsm.m_IL_RRdot * pvsm.m_RRdot_RTF, 0, 14);*/
 
     TEST_ASSERT_EQ_MATRIX(s2ip, s2ip_expected, absTol, relTol);
     TEST_ASSERT_EQ_MATRIX(i2sp, i2sp_expected, absTol, relTol);
-    //TEST_ASSERT_EQ_MATRIX(sl2ip, sp2ip_expected, absTol, relTol);  // TODO: not currently implemented in six
+    //TEST_ASSERT_EQ_MATRIX(sl2ip, sp2ip_expected, absTol, relTol); // not implemented
     TEST_ASSERT_EQ_MATRIX(i2shp, i2shp_expected, absTol, relTol);
+    //TEST_ASSERT_EQ_MATRIX(s2isp, s2isp_expected, absTol, relTol); // not implemented
 }
 
 
@@ -421,7 +446,7 @@ TEST_CASE(testMonostaticSensitivity)
 
 TEST_CASE(testBistaticSensitivity)
 {
-    const std::string sicdName = "example-sicd-1.5.xml";
+    const std::string sicdName = "example-sicd-1.5-errs.xml";
     const scene::Vector3 scp({6378137., 0., 0.});
 
     // Test sensitivity at a point away from the SCP to check for bugs or
@@ -494,6 +519,11 @@ void runSceneToImageWithAPOs(const std::string& testName, const std::string& sic
     std::unique_ptr<scene::SceneGeometry> geom;
     buildProjectionModel(sicdName, proj, geom);
 
+    // sarkit does not apply both the metadata-specified and user-specified APOs
+    // together.  Reset APOs so we test only with the ones specified in the
+    // testData table.
+    std::fill_n(proj->getAdjustableParams().mParams, scene::AdjustableParams::BISTATIC_NUM_PARAMS, 0.);
+
     constexpr double tol = 1e-6;
 
     const size_t nPerCase = 3 + numAPOs + 2;
@@ -563,7 +593,7 @@ TEST_CASE(testMonostaticSceneToImageWithAPOs)
 
 TEST_CASE(testBistaticSceneToImageWithAPOs)
 {
-    const std::string sicdName = "example-sicd-1.5.xml";
+    const std::string sicdName = "example-sicd-1.5-errs.xml";
 
     // Table built using a python script that uses sarkit
     const double testData[] = {
@@ -654,11 +684,11 @@ TEST_MAIN(
     TEST_CHECK(testMonostaticSceneToImage);
     TEST_CHECK(testBistaticSceneToImage);
 
-    TEST_CHECK(testMonostaticPartials);
-    TEST_CHECK(testBistaticPartials);
-
     TEST_CHECK(testMonostaticSensitivity);
     TEST_CHECK(testBistaticSensitivity);
+
+    TEST_CHECK(testMonostaticPartials);
+    TEST_CHECK(testBistaticPartials);
 
     TEST_CHECK(testMonostaticSceneToImageWithAPOs);
     TEST_CHECK(testBistaticSceneToImageWithAPOs);

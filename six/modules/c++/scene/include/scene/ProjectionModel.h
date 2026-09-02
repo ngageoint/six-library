@@ -563,16 +563,6 @@ protected:
                     int lookDir,
                     const Errors& errors = Errors());
 
-    // Returns matrix for RIC to ECEF coordinate transform.
-    // Set earthInitialSpin equal to 0 for RIC_ECF
-    math::linear::MatrixMxN<3, 3> getRICtoECEFTransformMatrix(
-            double earthInitialSpin,
-            double timeCOA) const;
-
-    math::linear::MatrixMxN<3, 3> getRICtoECEFTransformMatrix(
-            double earthInitialSpin,
-            const types::RowCol<double>& imageGridPoint) const;
-
     void imageToSceneAdjustment(const AdjustableParams& delta,
                                 double timeCOA,
                                 double& r,
@@ -855,7 +845,7 @@ public:
 
     // 12.4.2 APOs Not Applied w/ SCP Component Statistics  (Vol 3 pg 144)
     math::linear::MatrixMxN<2, 2> computeComponentErrorNoApo() const override;
-//        const Vector3& il0) const override;  SAMH do we need an input? 
+//        const Vector3& il0) const override;  SAMH do we need an input?
 
     // 12.4.3 APOs Applied w/ APO Composite Statistics (Vol 3 pg 147)
     math::linear::MatrixMxN<2, 2> computeCompositeErrorApo(

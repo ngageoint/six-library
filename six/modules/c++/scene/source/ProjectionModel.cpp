@@ -34,7 +34,7 @@
 #undef max
 
 
-namespace
+namespace  // Separate namespace for helper functions
 {
 constexpr double DELTA_GP_MAX = 0.0000001;
 
@@ -67,31 +67,43 @@ PolyType verboseDerivative(const PolyType& polynomial, const std::string& name)
     }
     return polynomial.derivative();
 }
-}
 
-namespace scene
+// Returns matrix for RIC to ECEF coordinate transform.
+// Set earthInitialSpin equal to 0 for RIC_ECF
+math::linear::MatrixMxN<3, 3> getRICtoECEFTransformMatrix(
+        const scene::Vector3& rARP,
+        const scene::Vector3& vARP,
+        double earthInitialSpin)
 {
+    scene::Vector3 omega = 0.0;
+    omega[2] = earthInitialSpin;
 
-namespace  // Separate namespace for helper functions
-{
-Vector3 computeCrossProduct(const Vector3& a, const Vector3& b)
-{
-    Vector3 result;
-    result[0] = a[1] * b[2] - a[2] * b[1];
-    result[1] = a[2] * b[0] - a[0] * b[2];
-    result[2] = a[0] * b[1] - a[1] * b[0];
-    return result;
+    const scene::Vector3 V = vARP + math::linear::cross(omega, rARP);
+    scene::Vector3 radial = rARP;
+    radial.normalize();
+
+    scene::Vector3 crossTrack = math::linear::cross(rARP, V);
+    crossTrack.normalize();
+
+    const scene::Vector3 inTrack = math::linear::cross(crossTrack, radial);
+
+    math::linear::MatrixMxN<3, 3> ecefToRIC;
+    ecefToRIC.col(0, radial.matrix());
+    ecefToRIC.col(1, inTrack.matrix());
+    ecefToRIC.col(2, crossTrack.matrix());
+
+    return ecefToRIC;
 }
 
 // Helper: RIC basis vectors
 math::linear::MatrixMxN<3, 3> computeRicBasisVectors(
-    const Vector3& p_ric,
-    const Vector3& v_ric)
+    const scene::Vector3& p_ric,
+    const scene::Vector3& v_ric)
 {
-    Vector3 u_r = p_ric / p_ric.norm();
-    Vector3 c = computeCrossProduct(u_r, v_ric);
-    Vector3 u_c = c / c.norm();
-    Vector3 u_i = computeCrossProduct(u_c, u_r);
+    scene::Vector3 u_r = p_ric / p_ric.norm();
+    scene::Vector3 c = math::linear::cross(u_r, v_ric);
+    scene::Vector3 u_c = c / c.norm();
+    scene::Vector3 u_i = math::linear::cross(u_c, u_r);
 
     math::linear::MatrixMxN<3, 3> t_ecef_3x3;
     for (int i = 0; i < 3; ++i)
@@ -105,8 +117,8 @@ math::linear::MatrixMxN<3, 3> computeRicBasisVectors(
 
 // Helper: ECEF PV Transformation
 math::linear::MatrixMxN<6, 6> computeEcefPvTransformation(
-    const Vector3& p_ecef,
-    const Vector3& v_ecef,
+    const scene::Vector3& p_ecef,
+    const scene::Vector3& v_ecef,
     scene::FrameType frame)
 {
     if (frame == scene::FrameType::ECF)
@@ -125,11 +137,11 @@ math::linear::MatrixMxN<6, 6> computeEcefPvTransformation(
     }
     else if (frame == scene::FrameType::RIC_ECI)
     {
-        Vector3 omega_vec;
+        scene::Vector3 omega_vec;
         omega_vec[0] = 0.0;
         omega_vec[1] = 0.0;
         omega_vec[2] = omega;
-        Vector3 v_eci = v_ecef + computeCrossProduct(omega_vec, p_ecef);
+        scene::Vector3 v_eci = v_ecef + math::linear::cross(omega_vec, p_ecef);
         t_ecef_3x3 = computeRicBasisVectors(p_ecef, v_eci);
     }
     else
@@ -167,6 +179,9 @@ math::linear::MatrixMxN<6, 6> computeEcefPvTransformation(
 }
 } // helper function namespace
 
+
+namespace scene
+{
 ProjectionModel::~ProjectionModel() = default;
 
 math::linear::MatrixMxN<3, 2> ProjectionModel::imageToScenePartials(
@@ -382,6 +397,7 @@ SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatri
         m_SPXY_RRdot
     };
 }
+
 
 namespace monostatic
 {
@@ -631,9 +647,6 @@ void ProjectionModel::imageToSceneAdjustment(const AdjustableParams& delta,
     // Section 8.1.1, pg 79
     // Now Add adjustable parameters to ARP and ARP-Velocity
     // Adjustable parameters are in ECEF; ARP and ARP-Velocity are in ECEF
-    // Therefore, we need to convert RIC to ECEF before proceeding
-    const math::linear::MatrixMxN<3, 3> ricEcfToEcef =
-            getRICtoECEFTransformMatrix(0.0, timeCOA);
     const Vector3 adjustedARP = mAdjustableParams.getARPVector(scene::AdjustableParams::MONO);
     const Vector3 deltaARP = delta.getARPVector(scene::AdjustableParams::MONO);
     const Vector3 adjustedVel = mAdjustableParams.getARPVelocityVector(scene::AdjustableParams::MONO);
@@ -647,41 +660,6 @@ void ProjectionModel::imageToSceneAdjustment(const AdjustableParams& delta,
     velCOA = velCOA + deltaVel + adjustedVel;
     r = r + mAdjustableParams[AdjustableParams::MONO_RANGE_BIAS] +
             delta[AdjustableParams::MONO_RANGE_BIAS];
-}
-
-math::linear::MatrixMxN<3, 3> ProjectionModel::getRICtoECEFTransformMatrix(
-        double earthInitialSpin,
-        double timeCOA) const
-{
-    const Vector3 rARP = mARPPoly(timeCOA);
-    const Vector3 vARP = mARPVelPoly(timeCOA);
-    Vector3 omega = 0.0;
-    omega[2] = earthInitialSpin;
-
-    const Vector3 V = vARP + math::linear::cross(omega, rARP);
-    Vector3 radial = rARP;
-    radial.normalize();
-
-    Vector3 crossTrack = math::linear::cross(rARP, V);
-    crossTrack.normalize();
-
-    const Vector3 inTrack = math::linear::cross(crossTrack, radial);
-
-    math::linear::MatrixMxN<3, 3> ecefToRIC;
-    ecefToRIC.col(0, radial.matrix());
-    ecefToRIC.col(1, inTrack.matrix());
-    ecefToRIC.col(2, crossTrack.matrix());
-
-    return ecefToRIC;
-}
-
-math::linear::MatrixMxN<3, 3> ProjectionModel::getRICtoECEFTransformMatrix(
-        double earthInitialSpin,
-        const types::RowCol<double>& imageGridPoint) const
-{
-    return getRICtoECEFTransformMatrix(earthInitialSpin,
-                                       mTimeCOAPoly(imageGridPoint.row,
-                                                    imageGridPoint.col));
 }
 
 math::linear::MatrixMxN<2, 2> ProjectionModel::slantToImagePartials(
@@ -867,7 +845,7 @@ math::linear::MatrixMxN<7, 7> ProjectionModel::getErrorCovariance(
     raToEcef.col(1, azimuth.matrix());
     raToEcef.col(2, normal.matrix());
     const math::linear::MatrixMxN<3, 3> ricToEcef =
-            getRICtoECEFTransformMatrix(0.0, timeCOA);
+            getRICtoECEFTransformMatrix(rARP, vARP, 0.0);
     const math::linear::MatrixMxN<3, 3> raToRic =
             ricToEcef.transpose() * raToEcef;
 
@@ -2023,7 +2001,7 @@ ProjectionModel::~ProjectionModel() = default;
 math::linear::MatrixMxN<2, 2> ProjectionModel::slantToImagePartials(
     const types::RowCol<double>& /*imageGridPoint*/, double /*delta*/) const
 {
-    return {};
+    throw except::NotImplementedException();
 }
 
 math::linear::MatrixMxN<2, 2> ProjectionModel::getUnmodeledErrorCovariance(
