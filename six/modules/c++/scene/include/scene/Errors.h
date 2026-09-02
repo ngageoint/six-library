@@ -50,7 +50,11 @@ struct SIX_SCENE_API Errors
     // Bistatic error covariances (Vol 1. Table 3-12 pg 65)
     math::linear::MatrixMxN<16, 16> mBistaticSensorErrorCovar = 0.0;
     math::linear::MatrixMxN<2, 2> mBistaticAtmosphericErrorCovar = 0.0;
-    math::linear::MatrixMxN<2, 2> mBistaticCompositeErrorCovar = 0.0; // SAMH this is different from unModeled somehow
+    math::linear::MatrixMxN<2, 2> mBistaticCompositeErrorCovar = 0.0;
+
+    // Bistatic APO error covariances
+    math::linear::MatrixMxN<16, 16> mBistaticApoErrorCovar = 0.0;
+    math::linear::MatrixMxN<2, 2> mBistaticCompositeApoErrorCovar = 0.0; // right now this is the same as mBistaticCompositeErrorCovar?
 
     // SAMH we can't test these yet, not included in bistatic_small.sicd
     // Bistatic time/frequency decorrelation parameters (Vol 1 Table 3-12 pg 66)

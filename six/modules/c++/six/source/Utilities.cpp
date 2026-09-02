@@ -938,6 +938,29 @@ void six::getErrors(const ErrorStatistics* errorStats,
             bistaticCompositeErrorCovar(0, 1) = bistaticCompositeErrorCovar(1, 0) = bSCP.rAvgRdotAvg * (bSCP.rAvg * bSCP.rdotAvg);
         }
 
+        // When APOs are applied, grab their covariance. 
+        if (errorStats && errorStats->bistaticAdjustableParameterOffsets)
+        {
+            const auto& biAPOs = *errorStats->bistaticAdjustableParameterOffsets;
+            if (biAPOs.apoError)
+            {
+                // biAPOs.apoError holds the raw 16x16 matrix (C_APOXR in sarkit)
+                const auto& c_apoxr = *biAPOs.apoError;
+                errors.mBistaticApoErrorCovar = c_apoxr;
+            }
+            // Grab the composite bistatic APO stats
+            if (biAPOs.bistaticCompositeSCP)
+            {
+                // c_ilpt_rrdot
+                const auto& bSCP = *biAPOs.bistaticCompositeSCP;
+                errors.mBistaticCompositeApoErrorCovar(0, 0) = math::square(bSCP.rAvg);
+                errors.mBistaticCompositeApoErrorCovar(1, 1) = math::square(bSCP.rdotAvg);
+                errors.mBistaticCompositeApoErrorCovar(0, 1) = errors.mBistaticCompositeApoErrorCovar(1, 0) = 
+                    bSCP.rAvgRdotAvg * (bSCP.rAvg * bSCP.rdotAvg);
+            }
+        }
+
+
         if (has_value(errorStats->unmodeled))
         {
             const auto& unmodeled = value(errorStats->unmodeled);

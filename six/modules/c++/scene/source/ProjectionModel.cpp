@@ -2549,27 +2549,92 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo() cons
 }
 
 // 12.4.3 APOs Applied w/ APO Composite Statistics (Vol 3 pg 147)
-math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorApo(
-    const Vector3& /*il0*/) const
+// Simply grab the covariance
+math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorApo() const
 {
-    math::linear::MatrixMxN<2, 2> result;
-    result(0, 0) = 0.0;
-    result(0, 1) = 0.0;
-    result(1, 0) = 0.0;
-    result(1, 1) = 0.0;
-    return result;
+    math::linear::MatrixMxN<2, 2> c_ilpt_rgaz = 0.0;
+
+    // Check if bistatic composite APO error covariance is populated
+    if (mErrors.mBistaticCompositeApoErrorCovar(0, 0) == 0.0)
+    {
+        return c_ilpt_rgaz;
+    }
+
+    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices();
+
+    // Set the range/range-rate error covariance equal to the composite APO error covariance provided
+    math::linear::MatrixMxN<2, 2> c_ilpt_rrdot = mErrors.mBistaticCompositeApoErrorCovar;
+
+    // Map to slant plane coordinates using M_RGAZ_RRdot
+    math::linear::MatrixMxN<2, 2> m_RGAZ_RRdot = spMats.m_SPXY_RRdot * -1.0;
+    c_ilpt_rgaz = m_RGAZ_RRdot * c_ilpt_rrdot * m_RGAZ_RRdot.transpose();
+
+    return c_ilpt_rgaz;
+
 }
 
-// 12.4.4 APOs Applied w/ SCP Component Statistics (Vol 3 pg 144)
-math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorApo(
-    const Vector3& /*il0*/) const
+// 12.4.4 APOs Applied w/ APO Component Statistics (Vol 3 pg 147)
+// In this function, we apply the covariance of the APOs themselves, which are
+// mErrors.mBistaticApoErrorCovar. Do not confuse this with mErrors.mBistaticSensorErrorCovar,
+// which is the covariance of the underlying physical sensor model varaibles
+// (platform position, velocity, timing errors.)
+math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorApo() const
 {
-    math::linear::MatrixMxN<2, 2> result;
-    result(0, 0) = 0.0;
-    result(0, 1) = 0.0;
-    result(1, 0) = 0.0;
-    result(1, 1) = 0.0;
-    return result;
+    math::linear::MatrixMxN<2, 2>  c_ilpt_rgaz = 0.0;
+
+    // Check if bistatic sensor error covariance is populated
+    if (mErrors.mBistaticApoErrorCovar(0, 0) == 0.0)
+    {
+        return c_ilpt_rgaz; // SAMH this probably isn't how we want to handle this
+    }
+
+    // (1) Form the 2 x 16 sensitivity matrix M_APOXRR_Rdot. ( Vol 3 pg 148 )
+    // [ M_XPVRRdot (2x6) | M_XTFRRdot (2x2) | M_RPVRRdot (2x6) | M_RTFRRdot (2x2) ]
+    PVTSensitivityMatrices pvtMats = computePVTSensitivityMatrices(mSCP);
+    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices();
+
+    math::linear::MatrixMxN<2, 16> m_rrdot_apoxr = 0.0;
+
+    for (size_t r = 0; r < 2; ++r)
+    {
+        // Tx PV block (cols 0-5)
+        for (size_t c = 0; c < 3; ++c)
+        {
+            m_rrdot_apoxr(r, c)     = pvtMats.m_RRdot_delta_Xmt(r, c);
+            m_rrdot_apoxr(r, c + 3) = pvtMats.m_RRdot_delta_VXmt(r, c);
+        }
+        // Tx Time/Freq block (cols 6-7)
+        for (size_t c = 0; c < 2; ++c)
+        {
+            m_rrdot_apoxr(r, c + 6) = pvtMats.m_RRdot_XTF(r, c);
+        }
+        // Rx PV block (cols 8-13)
+        for (size_t c = 0; c < 3; ++c)
+        {
+            m_rrdot_apoxr(r, c + 8)  = pvtMats.m_RRdot_delta_Rcv(r, c);
+            m_rrdot_apoxr(r, c + 11) = pvtMats.m_RRdot_delta_VRcv(r, c);
+        }
+        // Rx Time/Freq block (cols 14-15)
+        for (size_t c = 0; c < 2; ++c)
+        {
+            m_rrdot_apoxr(r, c + 14) = pvtMats.m_RRdot_RTF(r, c);
+        }
+    }
+
+    // Compute range/range-rate error covariance contribution
+    // This is the error covariance of the applied APOs, not the pos/vel/timing covariance itself!
+    math::linear::MatrixMxN<16, 16> c_apoxr = mErrors.mBistaticApoErrorCovar;
+
+    // (2) The composite error due to an error in bistatic APOs ( Vol 3 pg 148 )
+    math::linear::MatrixMxN<2, 2> c_ilpt_rrdot = m_rrdot_apoxr * c_apoxr * m_rrdot_apoxr.transpose();
+
+    // Map to slant plane coordinates using M_RGAZ_RRdot
+    math::linear::MatrixMxN<2, 2> m_RGAZ_RRdot = spMats.m_SPXY_RRdot * -1.0;
+
+    // (3) The composite error expressed as a displacement in the COA slant plane
+    c_ilpt_rgaz = m_RGAZ_RRdot * c_ilpt_rrdot * m_RGAZ_RRdot.transpose();
+
+    return c_ilpt_rgaz;
 }
 
 AdjustableParams& ProjectionModel::getAdjustableParams()
