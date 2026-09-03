@@ -2,7 +2,7 @@
  * This file is part of scene-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * scene-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -54,6 +54,24 @@ struct SIX_SCENE_API Utilities final
      */
     static LatLonAlt ecefToLatLon(Vector3 vec);
     static LatLonAlt ecefToLatLon(const GeographicGridECEFTransform&, size_t row, size_t col);
+
+    /*!
+     *  Convert an lat/lon point into the Earth Tangent Plane normal unit vector
+     *  at that point.
+     *
+     *  \param latLon lat/lon point
+     *  \return The ETP normal unit vector
+     */
+    static Vector3 computeETPNormal(const LatLon& latLon);
+
+    /*!
+     *  Convert a vector representing an ECEF coordinate into the Earth Tangent
+     *  Plane normal unit vector at that point.
+     *
+     *  \param vec The ECEF X, Y and Z coordinate
+     *  \return The ETP normal unit vector
+     */
+    static Vector3 computeETPNormal(const Vector3& vec);
 
     /*!
      *  Remaps angles into [0:360]

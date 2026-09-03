@@ -334,54 +334,16 @@ public:
         return res;
     }
 
-    // SAMH I couldn't compile and build unless I put these in the header file. don't know why
     // 12.5 Image-to-Scene Error Propagation (Vol 3 pg 149)
     virtual math::linear::MatrixMxN<3, 3> computeImageToSceneError(
         const math::linear::MatrixMxN<2, 2>& c_ilpt_rgaz,
         const math::linear::MatrixMxN<2, 2>& c_il_sel,
-        double var_hae) const
-    {
-        SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices();
-        ImageLocationSensitivityMatrices ilMats = computeImageLocationSensitivityMatrices();
-    
-        // (1) The image-to-scene projection error due to the composite image error 
-        // is a displacement in the ground plane
-        math::linear::MatrixMxN<3, 2> m_pt_spxy = spMats.m_PT_GPXY * spMats.m_GPXY_SPXY;
-        math::linear::MatrixMxN<3, 3> c_rgaz_pt = m_pt_spxy * c_ilpt_rgaz * m_pt_spxy.transpose();
-    
-        // (2) Image-to-scene error covariance due to image location selection error (IL_SEL)
-        math::linear::MatrixMxN<3, 2> m_pt_il = spMats.m_PT_GPXY * ilMats.m_GPXY_IL;
-        math::linear::MatrixMxN<3, 3> c_il_sel_pt = m_pt_il * c_il_sel * m_pt_il.transpose();
-    
-        // (4) Image-to-scene error covariance due to surface height error (HAE)
-        math::linear::MatrixMxN<3, 1> m_pt_hae = spMats.m_PT_HAE;
-        math::linear::MatrixMxN<3, 3> c_hae_pt = (m_pt_hae * m_pt_hae.transpose()) * var_hae;
-    
-        // (5) Total I2S error covariance (sum of independent contributions)
-        math::linear::MatrixMxN<3, 3> c_pt = c_rgaz_pt + c_il_sel_pt + c_hae_pt;
-    
-        return c_pt;
-    }
+        double var_hae) const;
 
     // 12.6 Scene-to-Image Error Propagation (Vol 3 pg 153)
     virtual math::linear::MatrixMxN<2, 2> computeSceneToImageError(
         const math::linear::MatrixMxN<2, 2>& c_ilpt_rgaz,
-        const math::linear::MatrixMxN<3, 3>& c_pt_sel) const
-    {
-        ImageLocationSensitivityMatrices ilMats = computeImageLocationSensitivityMatrices();
-    
-        // (1) Scene-to-image error covariance due to composite image error
-        math::linear::MatrixMxN<2, 2> m_il_spxy = ilMats.m_IL_SPXY;
-        math::linear::MatrixMxN<2, 2> c_rgaz_il = m_il_spxy * c_ilpt_rgaz * m_il_spxy.transpose();
-    
-        // (2) Scene-to-image error covariance due to scene point selection error (PT_SEL)
-        math::linear::MatrixMxN<2, 3> m_il_pt = ilMats.m_IL_PT;
-        math::linear::MatrixMxN<2, 2> c_pt_sel_il = m_il_pt * c_pt_sel * m_il_pt.transpose();
-    
-        // (3) Total S2I error covariance (sum of independent contributions)
-        return c_rgaz_il + c_pt_sel_il;
-    }
-
+        const math::linear::MatrixMxN<3, 3>& c_pt_sel) const;
 
 
 protected:
@@ -886,8 +848,6 @@ public:
     // 12.4.4 APOs Applied w/ SCP Component Statistics (Vol 3 pg 147)
     math::linear::MatrixMxN<2, 2> computeComponentErrorApo() const override;
 
-
-
     /*!
      * Depends on the projection type
      */
@@ -896,7 +856,6 @@ public:
                         double* rAvgCOA,
                         double* rDotAvgCOA
                        ) const = 0;
-
 
 protected:
     // scene::bistatic::ProjectionModel constructor
@@ -918,7 +877,6 @@ protected:
     math::linear::MatrixMxN<3, 3> getRICtoECEFTransformMatrix(
             double earthInitialSpin,
             const types::RowCol<double>& imageGridPoint) const;
-
 
     void imageToSceneAdjustment(const AdjustableParams& delta,
                                  double tCOA,

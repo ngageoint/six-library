@@ -38,25 +38,6 @@ namespace  // Separate namespace for helper functions
 {
 constexpr double DELTA_GP_MAX = 0.0000001;
 
-// TODO: Should this be a static method instead?
-scene::Vector3 computeUnitVector(const scene::LatLonAlt& latLon)
-{
-    const double latRad = latLon.getLatRadians();
-    const double lonRad = latLon.getLonRadians();
-
-    double sinLat, cosLat;
-    math::SinCos(latRad, sinLat, cosLat);
-    double sinLon, cosLon;
-    math::SinCos(lonRad, sinLon, cosLon);
-
-    scene::Vector3 unitVector;
-    unitVector[0] = cosLat * cosLon;
-    unitVector[1] = cosLat * sinLon;
-    unitVector[2] = sinLat;
-
-    return unitVector;
-}
-
 template<typename PolyType>
 PolyType verboseDerivative(const PolyType& polynomial, const std::string& name)
 {
@@ -68,6 +49,22 @@ PolyType verboseDerivative(const PolyType& polynomial, const std::string& name)
     return polynomial.derivative();
 }
 
+template <size_t _ND>
+void assign_col(math::linear::MatrixMxN<3, _ND, double>& mat, size_t idx, const scene::Vector3& col)
+{
+    mat(0, idx) = col[0];
+    mat(1, idx) = col[1];
+    mat(2, idx) = col[2];
+}
+
+template <size_t _MD>
+void assign_row(math::linear::MatrixMxN<_MD, 3, double>& mat, size_t idx, const scene::Vector3& row)
+{
+    mat(idx, 0) = row[0];
+    mat(idx, 1) = row[1];
+    mat(idx, 2) = row[2];
+}
+
 // Returns matrix for RIC to ECEF coordinate transform.
 // Set earthInitialSpin equal to 0 for RIC_ECF
 math::linear::MatrixMxN<3, 3> getRICtoECEFTransformMatrix(
@@ -75,7 +72,7 @@ math::linear::MatrixMxN<3, 3> getRICtoECEFTransformMatrix(
         const scene::Vector3& vARP,
         double earthInitialSpin)
 {
-    scene::Vector3 omega = 0.0;
+    scene::Vector3 omega(0.);
     omega[2] = earthInitialSpin;
 
     const scene::Vector3 V = vARP + math::linear::cross(omega, rARP);
@@ -123,7 +120,7 @@ math::linear::MatrixMxN<6, 6> computeEcefPvTransformation(
 {
     if (frame == scene::FrameType::ECF)
     {
-        math::linear::MatrixMxN<6, 6> eye = 0.0;
+        math::linear::MatrixMxN<6, 6> eye(0.);
         for (int i = 0; i < 6; ++i) { eye(i, i) = 1.0; }
         return eye;
     }
@@ -137,10 +134,7 @@ math::linear::MatrixMxN<6, 6> computeEcefPvTransformation(
     }
     else if (frame == scene::FrameType::RIC_ECI)
     {
-        scene::Vector3 omega_vec;
-        omega_vec[0] = 0.0;
-        omega_vec[1] = 0.0;
-        omega_vec[2] = omega;
+        scene::Vector3 omega_vec({0., 0., omega});
         scene::Vector3 v_eci = v_ecef + math::linear::cross(omega_vec, p_ecef);
         t_ecef_3x3 = computeRicBasisVectors(p_ecef, v_eci);
     }
@@ -149,30 +143,18 @@ math::linear::MatrixMxN<6, 6> computeEcefPvTransformation(
         throw std::invalid_argument("Unsupported frame type for ECEF PV transformation");
     }
 
-    math::linear::MatrixMxN<6, 6> result = 0.0;
-    for (int i = 0; i < 3; ++i)
-    {
-        for (int j = 0; j < 3; ++j)
-        {
-            result(i, j) = t_ecef_3x3(i, j);
-            result(i + 3, j + 3) = t_ecef_3x3(i, j);
-        }
-    }
+    math::linear::MatrixMxN<6, 6> result(0.);
+    result.addInPlace(t_ecef_3x3, 0, 0);
+    result.addInPlace(t_ecef_3x3, 3, 3);
 
     if (frame == scene::FrameType::RIC_ECI)
     {
-        math::linear::MatrixMxN<3, 3> omega_3 = 0.0;
+        math::linear::MatrixMxN<3, 3> omega_3(0.);
         omega_3(0, 1) = omega;
         omega_3(1, 0) = -omega;
         math::linear::MatrixMxN<3, 3> lower_left = omega_3 * t_ecef_3x3;
 
-        for (int i = 0; i < 3; ++i)
-        {
-            for (int j = 0; j < 3; ++j)
-            {
-                result(i + 3, j) = lower_left(i, j);
-            }
-        }
+        result.addInPlace(lower_left, 3, 0);
     }
 
     return result;
@@ -316,9 +298,7 @@ SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatri
     Vector3 u_gpx = math::linear::cross(u_gpy, u_gpz);
 
     // normal to surface of constant HAE at point pt0
-    const ECEFToLLATransform ecefToLatLon;
-    const LatLonAlt pt0_ll = ecefToLatLon.transform(pt0);
-    const Vector3 u_up0 = computeUnitVector(pt0_ll);
+    const Vector3 u_up0 = Utilities::computeETPNormal(pt0);
 
     // Angles and geometry ratios
     double cos_graz = u_spx.dot(u_gpx);
@@ -332,12 +312,8 @@ SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatri
 
     // (1) M_SPXY_PT (2x3)
     math::linear::MatrixMxN<2, 3> m_SPXY_PT;
-    m_SPXY_PT(0, 0) = u_spx[0];
-    m_SPXY_PT(0, 1) = u_spx[1];
-    m_SPXY_PT(0, 2) = u_spx[2];
-    m_SPXY_PT(1, 0) = u_spy[0];
-    m_SPXY_PT(1, 1) = u_spy[1];
-    m_SPXY_PT(1, 2) = u_spy[2];
+    assign_row(m_SPXY_PT, 0, u_spx);
+    assign_row(m_SPXY_PT, 1, u_spy);
 
     // (2) M_SPXY_GPXY (2x2)
     math::linear::MatrixMxN<2, 2> m_SPXY_GPXY;
@@ -355,12 +331,8 @@ SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatri
 
     // (4) M_PT_GPXY (3x2)
     math::linear::MatrixMxN<3, 2> m_PT_GPXY;
-    m_PT_GPXY(0, 0) = u_gpx[0];
-    m_PT_GPXY(1, 0) = u_gpx[1];
-    m_PT_GPXY(2, 0) = u_gpx[2];
-    m_PT_GPXY(0, 1) = u_gpy[0];
-    m_PT_GPXY(1, 1) = u_gpy[1];
-    m_PT_GPXY(2, 1) = u_gpy[2];
+    assign_col(m_PT_GPXY, 0, u_gpx);
+    assign_col(m_PT_GPXY, 1, u_gpy);
 
     // (5) M_PT_HAE (3x1)
     double spz_sf = u_up0.dot(u_gpz) / u_spz.dot(u_gpz);
@@ -374,18 +346,7 @@ SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatri
     m_RRdot_SPXY(1, 1) = -PDot.dot(u_spy);
 
     // (8) M_SPXY_RRdot (2x2) - explicit inverse of M_RRdot_SPXY
-    double a = m_RRdot_SPXY(0, 0);
-    double b = m_RRdot_SPXY(0, 1);
-    double c = m_RRdot_SPXY(1, 0);
-    double d = m_RRdot_SPXY(1, 1);
-    double det = (a * d) - (b * c);
-    double invDet = 1.0 / det;
-
-    math::linear::MatrixMxN<2, 2> m_SPXY_RRdot;
-    m_SPXY_RRdot(0, 0) =  d * invDet;
-    m_SPXY_RRdot(0, 1) = -b * invDet;
-    m_SPXY_RRdot(1, 0) = -c * invDet;
-    m_SPXY_RRdot(1, 1) =  a * invDet;
+    math::linear::MatrixMxN<2, 2> m_SPXY_RRdot = math::linear::inverse(m_RRdot_SPXY);
 
     return scene::SlantPlaneSensitivityMatrices{
         m_SPXY_PT,
@@ -396,6 +357,53 @@ SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatri
         m_RRdot_SPXY,
         m_SPXY_RRdot
     };
+}
+
+// 12.5 Image-to-Scene Error Propagation (Vol 3 pg 149)
+math::linear::MatrixMxN<3, 3> ProjectionModel::computeImageToSceneError(
+    const math::linear::MatrixMxN<2, 2>& c_ilpt_rgaz,
+    const math::linear::MatrixMxN<2, 2>& c_il_sel,
+    double var_hae) const
+{
+    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices();
+    ImageLocationSensitivityMatrices ilMats = computeImageLocationSensitivityMatrices();
+
+    // (1) The image-to-scene projection error due to the composite image error
+    // is a displacement in the ground plane
+    math::linear::MatrixMxN<3, 2> m_pt_spxy = spMats.m_PT_GPXY * spMats.m_GPXY_SPXY;
+    math::linear::MatrixMxN<3, 3> c_rgaz_pt = m_pt_spxy * c_ilpt_rgaz * m_pt_spxy.transpose();
+
+    // (2) Image-to-scene error covariance due to image location selection error (IL_SEL)
+    math::linear::MatrixMxN<3, 2> m_pt_il = spMats.m_PT_GPXY * ilMats.m_GPXY_IL;
+    math::linear::MatrixMxN<3, 3> c_il_sel_pt = m_pt_il * c_il_sel * m_pt_il.transpose();
+
+    // (4) Image-to-scene error covariance due to surface height error (HAE)
+    math::linear::MatrixMxN<3, 1> m_pt_hae = spMats.m_PT_HAE;
+    math::linear::MatrixMxN<3, 3> c_hae_pt = (m_pt_hae * m_pt_hae.transpose()) * var_hae;
+
+    // (5) Total I2S error covariance (sum of independent contributions)
+    math::linear::MatrixMxN<3, 3> c_pt = c_rgaz_pt + c_il_sel_pt + c_hae_pt;
+
+    return c_pt;
+}
+
+// 12.6 Scene-to-Image Error Propagation (Vol 3 pg 153)
+math::linear::MatrixMxN<2, 2> ProjectionModel::computeSceneToImageError(
+    const math::linear::MatrixMxN<2, 2>& c_ilpt_rgaz,
+    const math::linear::MatrixMxN<3, 3>& c_pt_sel) const
+{
+    ImageLocationSensitivityMatrices ilMats = computeImageLocationSensitivityMatrices();
+
+    // (1) Scene-to-image error covariance due to composite image error
+    math::linear::MatrixMxN<2, 2> m_il_spxy = ilMats.m_IL_SPXY;
+    math::linear::MatrixMxN<2, 2> c_rgaz_il = m_il_spxy * c_ilpt_rgaz * m_il_spxy.transpose();
+
+    // (2) Scene-to-image error covariance due to scene point selection error (PT_SEL)
+    math::linear::MatrixMxN<2, 3> m_il_pt = ilMats.m_IL_PT;
+    math::linear::MatrixMxN<2, 2> c_pt_sel_il = m_il_pt * c_pt_sel * m_il_pt.transpose();
+
+    // (3) Total S2I error covariance (sum of independent contributions)
+    return c_rgaz_il + c_pt_sel_il;
 }
 
 
@@ -556,7 +564,7 @@ Vector3 ProjectionModel::imageToScene(
     //    section 5.1 for details)
     const ECEFToLLATransform ecefToLatLon;
     const LatLonAlt scpLatLon = ecefToLatLon.transform(mSCP);
-    Vector3 groundPlaneNormal = computeUnitVector(scpLatLon);
+    Vector3 groundPlaneNormal = Utilities::computeETPNormal(scpLatLon);
 
     Vector3 groundRefPoint =
             mSCP + (height - scpLatLon.getAlt()) * groundPlaneNormal;
@@ -589,7 +597,7 @@ Vector3 ProjectionModel::imageToScene(
 
         // 3. Compute unit vector in increasing height direction at ground
         //    plane point position
-        uUP = computeUnitVector(gppLatLon);
+        uUP = Utilities::computeETPNormal(gppLatLon);
 
         deltaHeight = gppLatLon.getAlt() - height;
 
@@ -903,15 +911,7 @@ SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatri
     const Vector3& pt0 = mSCP;
 
     // Default u_gpn0 is the Earth Tangent Plane (ETP) normal at the SCP
-    const LatLonAlt scpLla = Utilities::ecefToLatLon(mSCP);
-    const double scpLat = scpLla.getLat();
-    const double scpLon = scpLla.getLon();
-
-    Vector3 uGPN_ETP{{
-        std::cos(scpLat) * std::cos(scpLon),
-        std::cos(scpLat) * std::sin(scpLon),
-        std::sin(scpLat)
-    }};
+    Vector3 uGPN_ETP = Utilities::computeETPNormal(mSCP);
 
     return computeSlantPlaneSensitivityMatrices(pt0, uGPN_ETP);
 }
@@ -940,15 +940,7 @@ SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatri
 ImageLocationSensitivityMatrices scene::monostatic::ProjectionModel::computeImageLocationSensitivityMatrices() const
 {
     const Vector3& pt0 = mSCP;
-    const LatLonAlt scpLla = Utilities::ecefToLatLon(mSCP);
-    const double scpLat = scpLla.getLat();
-    const double scpLon = scpLla.getLon();
-
-    Vector3 uGPN_ETP{{
-        std::cos(scpLat) * std::cos(scpLon),
-        std::cos(scpLat) * std::sin(scpLon),
-        std::sin(scpLat)
-    }};
+    Vector3 uGPN_ETP = Utilities::computeETPNormal(mSCP);
 
     return computeImageLocationSensitivityMatrices(pt0, uGPN_ETP);
 }
@@ -1042,18 +1034,7 @@ ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivit
     m_RRdot_IL(1, 1) = delta_rdot_1y / delta_ycol;
 
     // m_IL_RRdot by explicit inverse of m_RRdot_IL
-    double a = m_RRdot_IL(0, 0);
-    double b = m_RRdot_IL(0, 1);
-    double c = m_RRdot_IL(1, 0);
-    double d = m_RRdot_IL(1, 1);
-    double det = (a * d) - (b * c);
-    double invDet = 1.0 / det;
-
-    math::linear::MatrixMxN<2, 2> m_IL_RRdot;
-    m_IL_RRdot(0, 0) =  d * invDet;
-    m_IL_RRdot(0, 1) = -b * invDet;
-    m_IL_RRdot(1, 0) = -c * invDet;
-    m_IL_RRdot(1, 1) =  a * invDet;
+    math::linear::MatrixMxN<2, 2> m_IL_RRdot = math::linear::inverse(m_RRdot_IL);
 
     // 11.4.4 Image Location & Slant Plane Sensitivity (Vol 3. pg 121)
 
@@ -1105,21 +1086,13 @@ ProjectionModel::computePVTSensitivityMatrices(const Vector3& pt0) const
 
     // (1) M_RRdot_delta_ARP (2x3) (Vol 3 pg. 123)
     math::linear::MatrixMxN<2, 3> m_RRdot_delta_ARP;
-    m_RRdot_delta_ARP(0, 0) = -uPT[0];
-    m_RRdot_delta_ARP(0, 1) = -uPT[1];
-    m_RRdot_delta_ARP(0, 2) = -uPT[2];
-    m_RRdot_delta_ARP(1, 0) = -uPTDot[0];
-    m_RRdot_delta_ARP(1, 1) = -uPTDot[1];
-    m_RRdot_delta_ARP(1, 2) = -uPTDot[2];
+    assign_row(m_RRdot_delta_ARP, 0, -uPT);
+    assign_row(m_RRdot_delta_ARP, 1, -uPTDot);
 
     // (2) M_RRdot_delta_VARP (2x3)
     math::linear::MatrixMxN<2, 3> m_RRdot_delta_VARP;
-    m_RRdot_delta_VARP(0, 0) = -uPT[0] * delta_t_il0_coa;
-    m_RRdot_delta_VARP(0, 1) = -uPT[1] * delta_t_il0_coa;
-    m_RRdot_delta_VARP(0, 2) = -uPT[2] * delta_t_il0_coa;
-    m_RRdot_delta_VARP(1, 0) = -(uPT[0] + uPTDot[0] * delta_t_il0_coa);
-    m_RRdot_delta_VARP(1, 1) = -(uPT[1] + uPTDot[1] * delta_t_il0_coa);
-    m_RRdot_delta_VARP(1, 2) = -(uPT[2] + uPTDot[2] * delta_t_il0_coa);
+    assign_row(m_RRdot_delta_VARP, 0, -uPT * delta_t_il0_coa);
+    assign_row(m_RRdot_delta_VARP, 1, -(uPT + uPTDot * delta_t_il0_coa));
 
     // (3) M_RRdot_delta_VXmt (2x3)
     math::linear::MatrixMxN<2, 1> m_RRdot_CLK_SF;
@@ -1507,15 +1480,8 @@ Vector3 ProjectionModel::imageToScene(
 {
     // (1) Compute Earth Tangent Plane (ETP) normal at the SCP. Compute parameters
     // Ground Plane 1. The ref point position is gRef1 and the unit normal is uGPN_ETP.
+    Vector3 uUPSCP = Utilities::computeETPNormal(mSCP);
     const LatLonAlt scpLla = Utilities::ecefToLatLon(mSCP);
-    const double scpLat = scpLla.getLat();
-    const double scpLon = scpLla.getLon();
-
-    Vector3 uUPSCP{{
-        std::cos(scpLat) * std::cos(scpLon),
-        std::cos(scpLat) * std::sin(scpLon),
-        std::sin(scpLat)
-    }};
     Vector3 uGPN_ETP = uUPSCP; // uGPN(1) = uGPN_ETP
 
     // GREF(1) = SCP + (HAE0 - SCP.HAE) * uGPN_ETP
@@ -1580,16 +1546,11 @@ Vector3 ProjectionModel::imageToScene(
         // (3) For ground point position GPP(n), convert from ECEF coordinates to WGS 84 geodetic
         // coordinates.
         LatLonAlt gppLlh = Utilities::ecefToLatLon(gppN);
-        double gppLat = gppLlh.getLat();
-        double gppLon = gppLlh.getLon();
         double gppHae = gppLlh.getAlt();
 
         // (4) Compute the unit vector in the increasing height direction at GPP(n) (uUP(n))
         // and the height difference relative to HAE0 (deltaHae)
-        uUpN[0] = std::cos(gppLat) * std::cos(gppLon);
-        uUpN[1] = std::cos(gppLat) * std::sin(gppLon);
-        uUpN[2] = std::sin(gppLat);
-
+        uUpN = Utilities::computeETPNormal(gppN);
         deltaHae = gppHae - height; // height is your HAE0 target
 
         // (5) Test for the point GPP(n) sufficiently close to the HAE0 surface and for the
@@ -1920,16 +1881,7 @@ Vector3 ProjectionModel::contourToGroundPlane(
     // (1) Compute initial ground point G(0) that lies in the ground plane,
     // and is located in or near the imaged scene is required.
     // Nn or compute them from mSCP ECEF:
-    const LatLonAlt refPt = Utilities::ecefToLatLon(mSCP);
-
-    double scpLat = refPt.getLat();
-    double scpLon = refPt.getLon();
-
-    Vector3 uUPSCP{{
-        std::cos(scpLat) * std::cos(scpLon),
-        std::cos(scpLat) * std::sin(scpLon),
-        std::sin(scpLat)
-    }};
+    Vector3 uUPSCP = Utilities::computeETPNormal(mSCP);
 
     double denominator = uUPSCP.dot(groundPlaneNormal);
     double distGP = (denominator != 0.0) ? (groundRefPoint - mSCP).dot(groundPlaneNormal) / denominator : 0.0;
@@ -2015,17 +1967,8 @@ SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatri
     // Default pt0 is the SCP
     const Vector3& pt0 = mSCP;
 
-    //SAMH yes we'll need to make the top part of this a separate function
     // Default u_gpn0 is the Earth Tangent Plane (ETP) normal at the SCP
-    const LatLonAlt scpLla = Utilities::ecefToLatLon(mSCP);
-    const double scpLat = scpLla.getLat();
-    const double scpLon = scpLla.getLon();
-
-    Vector3 uGPN_ETP{{
-        std::cos(scpLat) * std::cos(scpLon),
-        std::cos(scpLat) * std::sin(scpLon),
-        std::sin(scpLat)
-    }};
+    Vector3 uGPN_ETP = Utilities::computeETPNormal(mSCP);
 
     return computeSlantPlaneSensitivityMatrices(pt0, uGPN_ETP);
 }
@@ -2076,16 +2019,7 @@ SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatri
 ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivityMatrices() const
 {
     const Vector3& pt0 = mSCP;
-
-    const LatLonAlt scpLla = Utilities::ecefToLatLon(mSCP);
-    const double scpLat = scpLla.getLat();
-    const double scpLon = scpLla.getLon();
-
-    Vector3 uGPN_ETP{{
-        std::cos(scpLat) * std::cos(scpLon),
-        std::cos(scpLat) * std::sin(scpLon),
-        std::sin(scpLat)
-    }};
+    Vector3 uGPN_ETP = Utilities::computeETPNormal(mSCP);
 
     return computeImageLocationSensitivityMatrices(pt0, uGPN_ETP);
 }
@@ -2204,18 +2138,7 @@ ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivit
     m_RRdot_IL(1, 1) = delta_rdot_avg_1y / delta_ycol;
 
     // m_IL_RRdot by explicit inverse of m_RRdot_IL
-    double a = m_RRdot_IL(0, 0);
-    double b = m_RRdot_IL(0, 1);
-    double c = m_RRdot_IL(1, 0);
-    double d = m_RRdot_IL(1, 1);
-    double det = (a * d) - (b * c);
-    double invDet = 1.0 / det;
-
-    math::linear::MatrixMxN<2, 2> m_IL_RRdot;
-    m_IL_RRdot(0, 0) =  d * invDet;
-    m_IL_RRdot(0, 1) = -b * invDet;
-    m_IL_RRdot(1, 0) = -c * invDet;
-    m_IL_RRdot(1, 1) =  a * invDet;
+    math::linear::MatrixMxN<2, 2> m_IL_RRdot = math::linear::inverse(m_RRdot_IL);
 
     // 11.4.4 Image Location & Slant Plane Sensitivity (Vol 3. pg 121)
 
@@ -2301,21 +2224,13 @@ ProjectionModel::computePVTSensitivityMatrices(const Vector3& pt0) const
     // The detour is over ---------------------------------------------------
     // (1) M_RRdot_delta_Xmt (2x3) (Vol 3 pg. 125)
     math::linear::MatrixMxN<2, 3> m_RRdot_delta_Xmt;
-    m_RRdot_delta_Xmt(0, 0) = -0.5 * uXmt[0];
-    m_RRdot_delta_Xmt(0, 1) = -0.5 * uXmt[1];
-    m_RRdot_delta_Xmt(0, 2) = -0.5 * uXmt[2];
-    m_RRdot_delta_Xmt(1, 0) = -0.5 * uXmtDot[0];
-    m_RRdot_delta_Xmt(1, 1) = -0.5 * uXmtDot[1];
-    m_RRdot_delta_Xmt(1, 2) = -0.5 * uXmtDot[2];
+    assign_row(m_RRdot_delta_Xmt, 0, -0.5 * uXmt);
+    assign_row(m_RRdot_delta_Xmt, 1, -0.5 * uXmtDot);
 
     // (2) M_RRdot_delta_VXmt (2x3)
     math::linear::MatrixMxN<2, 3> m_RRdot_delta_VXmt;
-    m_RRdot_delta_VXmt(0, 0) = -0.5 * uXmt[0] * delta_tx_il0_coa;
-    m_RRdot_delta_VXmt(0, 1) = -0.5 * uXmt[1] * delta_tx_il0_coa;
-    m_RRdot_delta_VXmt(0, 2) = -0.5 * uXmt[2] * delta_tx_il0_coa;
-    m_RRdot_delta_VXmt(1, 0) = -0.5 * (uXmt[0] + uXmtDot[0] * delta_tx_il0_coa);
-    m_RRdot_delta_VXmt(1, 1) = -0.5 * (uXmt[1] + uXmtDot[1] * delta_tx_il0_coa);
-    m_RRdot_delta_VXmt(1, 2) = -0.5 * (uXmt[2] + uXmtDot[2] * delta_tx_il0_coa);
+    assign_row(m_RRdot_delta_VXmt, 0, -0.5 * uXmt * delta_tx_il0_coa);
+    assign_row(m_RRdot_delta_VXmt, 1, -0.5 * (uXmt + uXmtDot * delta_tx_il0_coa));
 
     // (3) M_RRdot_delta_VXmt (2x3)
     math::linear::MatrixMxN<2, 2> m_RRdot_XTF;
@@ -2326,21 +2241,13 @@ ProjectionModel::computePVTSensitivityMatrices(const Vector3& pt0) const
 
     // (4) M_RRdot_delta_Rcv (2x3)
     math::linear::MatrixMxN<2, 3> m_RRdot_delta_Rcv;
-    m_RRdot_delta_Rcv(0, 0) = -0.5 * uRcv[0];
-    m_RRdot_delta_Rcv(0, 1) = -0.5 * uRcv[1];
-    m_RRdot_delta_Rcv(0, 2) = -0.5 * uRcv[2];
-    m_RRdot_delta_Rcv(1, 0) = -0.5 * uRcvDot[0];
-    m_RRdot_delta_Rcv(1, 1) = -0.5 * uRcvDot[1];
-    m_RRdot_delta_Rcv(1, 2) = -0.5 * uRcvDot[2];
+    assign_row(m_RRdot_delta_Rcv, 0, -0.5 * uRcv);
+    assign_row(m_RRdot_delta_Rcv, 1, -0.5 * uRcvDot);
 
     // (5) M_RRdot_delta_VRcv (2x3)
     math::linear::MatrixMxN<2, 3> m_RRdot_delta_VRcv;
-    m_RRdot_delta_VRcv(0, 0) = -0.5 * uRcv[0] * delta_tr_il0_coa;
-    m_RRdot_delta_VRcv(0, 1) = -0.5 * uRcv[1] * delta_tr_il0_coa;
-    m_RRdot_delta_VRcv(0, 2) = -0.5 * uRcv[2] * delta_tr_il0_coa;
-    m_RRdot_delta_VRcv(1, 0) = -0.5 * (uRcv[0] + uRcvDot[0] * delta_tr_il0_coa);
-    m_RRdot_delta_VRcv(1, 1) = -0.5 * (uRcv[1] + uRcvDot[1] * delta_tr_il0_coa);
-    m_RRdot_delta_VRcv(1, 2) = -0.5 * (uRcv[2] + uRcvDot[2] * delta_tr_il0_coa);
+    assign_row(m_RRdot_delta_VRcv, 0, -0.5 * uRcv * delta_tr_il0_coa);
+    assign_row(m_RRdot_delta_VRcv, 1, -0.5 * (uRcv + uRcvDot * delta_tr_il0_coa));
 
     // (6) M_RRdot_RTF (2x2)
     math::linear::MatrixMxN<2, 2> m_RRdot_RTF;
@@ -2362,11 +2269,7 @@ ProjectionModel::computePVTSensitivityMatrices(const Vector3& pt0) const
 // 12.4.1 APOs Not Applied w/ SCP Composite Statistics  (Vol 3 pg 144)
 math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorNoApo() const
 {
-    math::linear::MatrixMxN<2, 2> result;
-    result(0, 0) = 0.0;
-    result(0, 1) = 0.0;
-    result(1, 0) = 0.0;
-    result(1, 1) = 0.0;
+    math::linear::MatrixMxN<2, 2> result(0.);
 
     // (3) Form the 2 x 2 matrix used to compute the composite error
     // expressed as a slant plane displacement. (Vol 3 pg 136)
@@ -2393,7 +2296,7 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo() cons
 //    const Vector3& il0) const ( SAMH do we need to specify a ground point? or use SCP?)
 {
     // REMEMBER: Matrix notation is [m,c]_{SUPERSCRIPT}_{SUBSCRIPT}.
-    math::linear::MatrixMxN<2, 2> result = 0.0;
+    math::linear::MatrixMxN<2, 2> result(0.);
 
     // Check if bistatic error statistics are populated (SAMH is there a better way? )
     if (mErrors.mBistaticSensorErrorCovar(0, 0) == 0.0 &&
@@ -2414,8 +2317,8 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo() cons
                      txPosCOA, txVelCOA, rxPosCOA, rxVelCOA);
 
     // (1) & (2): Get ECEF Position/Velocity transformation matrices for Transmit and Receive APCs (Vol 3. pg 145)
-    math::linear::MatrixMxN<6, 6> t_ecef_xif = computeEcefPvTransformation(txPosCOA, txVelCOA, mErrors.mFrameType);
-    math::linear::MatrixMxN<6, 6> t_ecef_rif = computeEcefPvTransformation(rxPosCOA, rxVelCOA, mErrors.mFrameType);
+    math::linear::MatrixMxN<6, 6> t_ecef_xif = computeEcefPvTransformation(txPosCOA, txVelCOA, mErrors.mTxFrameType);
+    math::linear::MatrixMxN<6, 6> t_ecef_rif = computeEcefPvTransformation(rxPosCOA, rxVelCOA, mErrors.mRcvFrameType);
 
     // Extract blocks from mBistaticSensorErrorCovar (16x16)
     // Top-left 6x6: Tx PV, Bottom-right 6x6 of PV block: Rcv PV, Off-diagonal: Cross-covariance
@@ -2443,7 +2346,7 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo() cons
     math::linear::MatrixMxN<6, 6> cc_ecef_xpv_rpv = t_ecef_xif * cc_xif_rif_xpv_rpv * t_ecef_rif.transpose();
 
     // (4) The joint transmit/receive position and velocity error vector... 12x12 cov matrix
-    math::linear::MatrixMxN<12, 12> c_ecef_xpv_rpv = 0.0;
+    math::linear::MatrixMxN<12, 12> c_ecef_xpv_rpv(0.);
     for (int i = 0; i < 6; ++i)
     {
         for (int j = 0; j < 6; ++j)
@@ -2462,7 +2365,7 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo() cons
 
     // Construct m_rrdot_xpv [2 x 6] from transmitter position & velocity blocks [2 x 3] | [2 x 3]
     // See 12.2.3 (1), (Vol 3 pg 138)
-    math::linear::MatrixMxN<2, 6> m_rrdot_xpv = 0.0;
+    math::linear::MatrixMxN<2, 6> m_rrdot_xpv(0.);
     for (size_t r = 0; r < 2; ++r)
     {
         for (size_t c = 0; c < 3; ++c)
@@ -2474,7 +2377,7 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo() cons
 
     // Construct m_rrdot_rpv [2 x 6] from receiver position & velocity blocks [2 x 3] | [2 x 3]
     // See 12.2.3 (2), (Vol 3 pg 138)
-    math::linear::MatrixMxN<2, 6> m_rrdot_rpv = 0.0;
+    math::linear::MatrixMxN<2, 6> m_rrdot_rpv(0.);
     for (size_t r = 0; r < 2; ++r)
     {
         for (size_t c = 0; c < 3; ++c)
@@ -2485,7 +2388,7 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo() cons
     }
 
     // Concatenate to get 2x12 matrix of eq (5) [m_rrdot_xpv | m_rrdot_rpv]:
-    math::linear::MatrixMxN<2, 12> m_rrdot_xpv_rpv = 0.0;
+    math::linear::MatrixMxN<2, 12> m_rrdot_xpv_rpv(0.);
     for (size_t r = 0; r < 2; ++r)
     {
         for (size_t c = 0; c < 6; ++c)
@@ -2500,7 +2403,7 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo() cons
 
     // (7) & (8) : Time and Frequency error contribution
     // (c_xrtf is stored in indices 12-15 of mBistaticSensorErrorCovar)
-    math::linear::MatrixMxN<4, 4> c_xrtf = 0.0;
+    math::linear::MatrixMxN<4, 4> c_xrtf(0.);
     for (int i = 0; i < 4; ++i)
     {
         for (int j = 0; j < 4; ++j)
@@ -2509,7 +2412,7 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo() cons
         }
     }
 
-    math::linear::MatrixMxN<2, 4> m_rrdot_xrtf = 0.0;
+    math::linear::MatrixMxN<2, 4> m_rrdot_xrtf(0.);
     for (size_t r = 0; r < 2; ++r)
     {
         for (size_t c = 0; c < 2; ++c)
@@ -2523,15 +2426,13 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo() cons
     math::linear::MatrixMxN<2, 2> c_xrtf_rrdot = m_rrdot_xrtf * c_xrtf * m_rrdot_xrtf.transpose();
 
     // (9) The contribution to composite error due to errors in the atmospheric delay estimates
-    math::linear::MatrixMxN<2, 2> m_rrdot_atm;
+    math::linear::MatrixMxN<2, 2> m_rrdot_atm(0.);
     m_rrdot_atm(0, 0) = -math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC / 2.0;
     m_rrdot_atm(0, 1) = -math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC / 2.0;
-    m_rrdot_atm(1, 0) = 0.0;
-    m_rrdot_atm(1, 1) = 0.0;
     math::linear::MatrixMxN<2, 2> c_atm_rrdot = m_rrdot_atm * mErrors.mBistaticAtmosphericErrorCovar * m_rrdot_atm.transpose();
 
     // (10) Unmodeled image error contribution, yes, we also include this!
-    math::linear::MatrixMxN<2, 2> c_ui_rrdot = 0.0;
+    math::linear::MatrixMxN<2, 2> c_ui_rrdot(0.);
     if (mErrors.mUnmodeledErrorCovar(0, 0) != 0.0)
     {
         // Using M_RRdot_IL sensitivity matrix
@@ -2552,7 +2453,7 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo() cons
 // Simply grab the covariance
 math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorApo() const
 {
-    math::linear::MatrixMxN<2, 2> c_ilpt_rgaz = 0.0;
+    math::linear::MatrixMxN<2, 2> c_ilpt_rgaz(0.);
 
     // Check if bistatic composite APO error covariance is populated
     if (mErrors.mBistaticCompositeApoErrorCovar(0, 0) == 0.0)
@@ -2580,7 +2481,7 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorApo() const
 // (platform position, velocity, timing errors.)
 math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorApo() const
 {
-    math::linear::MatrixMxN<2, 2>  c_ilpt_rgaz = 0.0;
+    math::linear::MatrixMxN<2, 2>  c_ilpt_rgaz(0.);
 
     // Check if bistatic sensor error covariance is populated
     if (mErrors.mBistaticApoErrorCovar(0, 0) == 0.0)
@@ -2593,7 +2494,7 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorApo() const
     PVTSensitivityMatrices pvtMats = computePVTSensitivityMatrices(mSCP);
     SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices();
 
-    math::linear::MatrixMxN<2, 16> m_rrdot_apoxr = 0.0;
+    math::linear::MatrixMxN<2, 16> m_rrdot_apoxr(0.);
 
     for (size_t r = 0; r < 2; ++r)
     {

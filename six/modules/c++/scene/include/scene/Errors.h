@@ -34,8 +34,6 @@ struct SIX_SCENE_API Errors
 {
     Errors() = default;
 
-    void clear();
-
     FrameType mFrameType = FrameType::RIC_ECF;
     math::linear::MatrixMxN<7, 7> mSensorErrorCovar = 0.0;
     math::linear::MatrixMxN<2, 2> mUnmodeledErrorCovar = 0.0;
@@ -47,7 +45,13 @@ struct SIX_SCENE_API Errors
     double mRangeDecorrRate = 0.0;
     double mClkSF = 0.0;
 
+    // Monostatic APO error covariances
+    math::linear::MatrixMxN<8, 8> mApoErrorCovar = 0.0;
+    math::linear::MatrixMxN<2, 2> mCompositeApoErrorCovar = 0.0;
+
     // Bistatic error covariances (Vol 1. Table 3-12 pg 65)
+    FrameType mTxFrameType = FrameType::RIC_ECF;
+    FrameType mRcvFrameType = FrameType::RIC_ECF;
     math::linear::MatrixMxN<16, 16> mBistaticSensorErrorCovar = 0.0;
     math::linear::MatrixMxN<2, 2> mBistaticAtmosphericErrorCovar = 0.0;
     math::linear::MatrixMxN<2, 2> mBistaticCompositeErrorCovar = 0.0;
@@ -66,7 +70,6 @@ struct SIX_SCENE_API Errors
     double mRcvTimeDecorrRate = 0.0;
     double mRcvClockFreqCorrCoefZero = 0.0;
     double mRcvClockFreqDecorrRate = 0.0;
-
 };
 }
 

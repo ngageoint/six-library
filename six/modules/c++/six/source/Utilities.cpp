@@ -794,7 +794,7 @@ void six::getErrors(const ErrorStatistics* errorStats,
                     const types::RgAz<double>& /*sampleSpacing*/,
                     scene::Errors& errors)
 {
-    errors.clear();
+    errors = scene::Errors();
 
     if (errorStats)
     {
@@ -865,6 +865,7 @@ void six::getErrors(const ErrorStatistics* errorStats,
             {
                 errors.mTropoErrorCovar(0, 0) = math::square(
                         value(components->tropoError->tropoRangeVertical));
+                // TODO: handle tropoRangeSlant
             }
         }
 
@@ -876,7 +877,8 @@ void six::getErrors(const ErrorStatistics* errorStats,
             // (Table 3-12 Vol 1. pg 65)
             // Position & Velocity Error statistics for transmit and receive platforms.
             const auto& posVelError = bistaticComponents->posVelError;
-            errors.mFrameType = posVelError.rcvFrame;
+            errors.mTxFrameType = posVelError.txFrame;
+            errors.mRcvFrameType = posVelError.rcvFrame;
 
             const auto& radarSensor = bistaticComponents->radarSensor;
 
@@ -938,28 +940,45 @@ void six::getErrors(const ErrorStatistics* errorStats,
             bistaticCompositeErrorCovar(0, 1) = bistaticCompositeErrorCovar(1, 0) = bSCP.rAvgRdotAvg * (bSCP.rAvg * bSCP.rdotAvg);
         }
 
-        // When APOs are applied, grab their covariance. 
-        if (errorStats && errorStats->bistaticAdjustableParameterOffsets)
+        // When APOs are applied, grab their covariance.
+        if (errorStats->adjustableParameterOffsets)
+        {
+            const auto& apos = *errorStats->adjustableParameterOffsets;
+            if (apos.apoError)
+            {
+                // apos.apoError holds the raw 8x8 matrix (C_APOM in sarkit)
+                errors.mApoErrorCovar = *apos.apoError;
+            }
+            // Grab the composite APO stats
+            if (apos.compositeSCP)
+            {
+                // C_SCPAPO_RGAZ
+                const auto& SCP = *apos.compositeSCP;
+                errors.mCompositeApoErrorCovar(0, 0) = math::square(SCP.xErr);
+                errors.mCompositeApoErrorCovar(1, 1) = math::square(SCP.yErr);
+                errors.mCompositeApoErrorCovar(0, 1) = errors.mBistaticCompositeApoErrorCovar(1, 0) =
+                    SCP.xyErr * (SCP.xErr * SCP.yErr);
+            }
+        }
+        if (errorStats->bistaticAdjustableParameterOffsets)
         {
             const auto& biAPOs = *errorStats->bistaticAdjustableParameterOffsets;
             if (biAPOs.apoError)
             {
                 // biAPOs.apoError holds the raw 16x16 matrix (C_APOXR in sarkit)
-                const auto& c_apoxr = *biAPOs.apoError;
-                errors.mBistaticApoErrorCovar = c_apoxr;
+                errors.mBistaticApoErrorCovar = *biAPOs.apoError;
             }
             // Grab the composite bistatic APO stats
             if (biAPOs.bistaticCompositeSCP)
             {
-                // c_ilpt_rrdot
+                // C_SCPAPO_RRdot
                 const auto& bSCP = *biAPOs.bistaticCompositeSCP;
                 errors.mBistaticCompositeApoErrorCovar(0, 0) = math::square(bSCP.rAvg);
                 errors.mBistaticCompositeApoErrorCovar(1, 1) = math::square(bSCP.rdotAvg);
-                errors.mBistaticCompositeApoErrorCovar(0, 1) = errors.mBistaticCompositeApoErrorCovar(1, 0) = 
+                errors.mBistaticCompositeApoErrorCovar(0, 1) = errors.mBistaticCompositeApoErrorCovar(1, 0) =
                     bSCP.rAvgRdotAvg * (bSCP.rAvg * bSCP.rdotAvg);
             }
         }
-
 
         if (has_value(errorStats->unmodeled))
         {
@@ -987,6 +1006,7 @@ static bool is_six_root(const std::filesystem::path& dir)
     const auto six_sln = dir / "six.sln";
     return is_directory(six) && is_regular_file(six_sln);
 }
+
 std::filesystem::path six::testing::findRootDir(const std::filesystem::path& dir)
 {
     // <dir>/six.sln
