@@ -62,6 +62,20 @@ void buildProjectionModel(const std::string& sicdName,
     projection.reset(six::sicd::Utilities::getProjectionModel(complexData.get(), geom.get()));
 }
 
+std::unique_ptr<scene::ProjectionModel> buildProjectionModel(const std::string& sicdName)
+{
+    static const auto modulePath = std::filesystem::path("croppedNitfs") / "SICD";
+    const auto sicdPathname = six::testing::getModuleFile(modulePath, sicdName);
+
+    std::vector<std::string> schemaPaths;
+
+    const auto complexData = six::sicd::Utilities::getComplexData(sicdPathname.string(), schemaPaths);
+
+    auto geom = std::unique_ptr<scene::SceneGeometry>(six::sicd::Utilities::getSceneGeometry(complexData.get()));
+
+    return std::unique_ptr<scene::ProjectionModel>(six::sicd::Utilities::getProjectionModel(complexData.get(), geom.get()));
+}
+
 
 void runImageToScene(const std::string& testName, const std::string& sicdName, const scene::Vector3& scp, const double testData[])
 {
@@ -228,9 +242,7 @@ TEST_CASE(testBistaticImageToConstHAE)
 
 void runSceneToImage(const std::string& testName, const std::string& sicdName, const scene::Vector3& /*scp*/, const double testData[])
 {
-    std::unique_ptr<scene::ProjectionModel> proj;
-    std::unique_ptr<scene::SceneGeometry> geom;
-    buildProjectionModel(sicdName, proj, geom);
+    auto proj = buildProjectionModel(sicdName);
 
     constexpr double tol = 1e-6;
 
@@ -299,12 +311,8 @@ TEST_CASE(testBistaticSceneToImage)
 
 TEST_CASE(testMonostaticPartials)
 {
-    const std::string sicdName = "example-sicd-1.3.0.xml";
+    auto proj = buildProjectionModel("example-sicd-1.3.0.xml");
     const scene::Vector3 scp({6378137., 0., 0.});
-
-    std::unique_ptr<scene::ProjectionModel> proj;
-    std::unique_ptr<scene::SceneGeometry> geom;
-    buildProjectionModel(sicdName, proj, geom);
 
     auto spsm = proj->computeSlantPlaneSensitivityMatrices();
     auto ilsm = proj->computeImageLocationSensitivityMatrices();
@@ -339,12 +347,8 @@ TEST_CASE(testMonostaticPartials)
 
 TEST_CASE(testBistaticPartials)
 {
-    const std::string sicdName = "example-sicd-1.5-errs.xml";
+    auto proj = buildProjectionModel("example-sicd-1.5-errs.xml");
     const scene::Vector3 scp({6378137., 0., 0.});
-
-    std::unique_ptr<scene::ProjectionModel> proj;
-    std::unique_ptr<scene::SceneGeometry> geom;
-    buildProjectionModel(sicdName, proj, geom);
 
     auto spsm = proj->computeSlantPlaneSensitivityMatrices();
     auto ilsm = proj->computeImageLocationSensitivityMatrices();
@@ -446,7 +450,7 @@ TEST_CASE(testMonostaticSensitivity)
 
 TEST_CASE(testBistaticSensitivity)
 {
-    const std::string sicdName = "example-sicd-1.5-errs.xml";
+    auto proj = buildProjectionModel("example-sicd-1.5-errs.xml");
     const scene::Vector3 scp({6378137., 0., 0.});
 
     // Test sensitivity at a point away from the SCP to check for bugs or
@@ -455,10 +459,6 @@ TEST_CASE(testBistaticSensitivity)
 
     scene::Vector3 gpn = scp;
     gpn.normalize();
-
-    std::unique_ptr<scene::ProjectionModel> proj;
-    std::unique_ptr<scene::SceneGeometry> geom;
-    buildProjectionModel(sicdName, proj, geom);
 
     auto spsm = proj->computeSlantPlaneSensitivityMatrices(pt0, gpn);
     auto ilsm = proj->computeImageLocationSensitivityMatrices(pt0, gpn);
@@ -515,9 +515,7 @@ TEST_CASE(testBistaticSensitivity)
 
 void runSceneToImageWithAPOs(const std::string& testName, const std::string& sicdName, int numAPOs, const double testData[])
 {
-    std::unique_ptr<scene::ProjectionModel> proj;
-    std::unique_ptr<scene::SceneGeometry> geom;
-    buildProjectionModel(sicdName, proj, geom);
+    auto proj = buildProjectionModel(sicdName);
 
     // sarkit does not apply both the metadata-specified and user-specified APOs
     // together.  Reset APOs so we test only with the ones specified in the
@@ -674,6 +672,424 @@ TEST_CASE(testBistaticSceneToImageWithAPOs)
     runSceneToImageWithAPOs(testName, sicdName, 16, testData);
 }
 
+
+template<size_t M>
+math::linear::MatrixMxN<M,M> random_covariance_matrix(std::mt19937& rng)
+{
+    math::linear::MatrixMxN<M,M> mat;
+    for (size_t ii = 0; ii < M; ii++)
+    {
+        for (size_t jj = ii; jj < M; jj++)
+        {
+            auto val = ((rng() % 1024) - 512.) / 32.;
+            if (ii == jj)
+                mat(ii, jj) = abs(val);
+            else
+            {
+                mat(jj,ii) = mat(ii, jj) = val;
+            }
+        }
+    }
+    return mat;
+}
+
+void invalidate_error_parameters(scene::Errors& errs)
+{
+    errs = scene::Errors();
+
+    // Invalidate monostatic parameters
+    errs.mFrameType = scene::FrameType::NOT_SET;
+    errs.mSensorErrorCovar = nan("");
+    errs.mIonoErrorCovar = nan("");
+    errs.mTropoErrorCovar = nan("");
+    errs.mApoErrorCovar = nan("");
+    errs.mCompositeApoErrorCovar = nan("");
+    errs.mVarClkSF = nan("");
+    errs.mPositionCorrCoefZero = nan("");
+    errs.mPositionDecorrRate = nan("");
+    errs.mRangeCorrCoefZero = nan("");
+    errs.mRangeDecorrRate = nan("");
+
+    // Invalidate bistatic APO parameters
+    errs.mBistaticApoErrorCovar = nan("");
+    errs.mBistaticCompositeApoErrorCovar = nan("");
+
+    // Invalidate bistatic component parameters
+    errs.mBistaticSensorErrorCovar = nan("");
+    errs.mBistaticAtmosphericErrorCovar = nan("");
+    errs.mUnmodeledErrorCovar = nan("");
+}
+
+
+TEST_CASE(testMonostaticComponentErrors)
+{
+    auto proj = buildProjectionModel("example-sicd-1.3.0.xml");
+    auto& errs = proj->getErrors();
+
+    // Invalidate all parameters to check that ones we do not explicitly set are
+    // not being used in any calculation
+    invalidate_error_parameters(errs);
+
+    // Outputs of this generator must match the python generator outputs in the
+    // script being used to generate the testData array below
+    std::mt19937 rng(1357);
+
+    errs.mSensorErrorCovar = random_covariance_matrix<7>(rng);
+    errs.mVarClkSF = random_covariance_matrix<1>(rng)(0, 0) * 1e-12;
+    errs.mTropoErrorCovar = random_covariance_matrix<1>(rng);
+
+    // sarkit only uses IonoRangeVertical and ignores the Rate and CC terms
+    //errs.mIonoErrorCovar = random_covariance_matrix<2>(rng);
+    errs.mIonoErrorCovar = math::linear::MatrixMxN<2, 2>({random_covariance_matrix<1>(rng)(0, 0), 0., 0., 0.});
+    errs.mUnmodeledErrorCovar = random_covariance_matrix<2>(rng);
+
+    scene::FrameType frameTypes[3] = {scene::FrameType::ECF, scene::FrameType::RIC_ECF, scene::FrameType::RIC_ECI};
+
+    double testData[] = {
+          55.330458302345,    670.1842297176,    670.1842297176,   -379091.5980176,
+          59.922458746301,   1165.0397958176,   1165.0397958176,   578379.50090508,
+          60.959036667695,   1188.2304875294,   1188.2304875294,   583913.74645035,
+    };
+
+    constexpr double absTol = 1e-6;
+    constexpr double relTol = 1e-6;
+
+    size_t idx = 0;
+    for (size_t ti = 0; ti < 3; ti++)
+    {
+        errs.mFrameType = frameTypes[ti];
+
+        auto sixResult = proj->computeComponentErrorNoApo();
+        math::linear::MatrixMxN<2,2> sarkitResult(&testData[idx]);
+
+        TEST_ASSERT_EQ_MATRIX(sixResult, sarkitResult, absTol, relTol);
+
+        idx += 4;
+    }
+}
+
+TEST_CASE(testMonostaticComponentApoErrors)
+{
+    auto proj = buildProjectionModel("example-sicd-1.3.0.xml");
+    auto& errs = proj->getErrors();
+
+    // Invalidate all parameters to check that ones we do not explicitly set are
+    // not being used in any calculation
+    invalidate_error_parameters(errs);
+
+    // Outputs of this generator must match the python generator outputs in the
+    // script being used to generate the testData array below
+    std::mt19937 rng(1357);
+
+    errs.mApoErrorCovar = random_covariance_matrix<8>(rng);
+    for (size_t ii = 0; ii < 8; ii++)
+    {
+        bool isTime1 = (ii == 6 || ii == 7);
+        for (size_t jj = 0; jj < 8; jj++)
+        {
+            bool isTime2 = (jj == 6 || jj == 7);
+            if (isTime1)
+                errs.mApoErrorCovar(ii, jj) *= 1e-9;
+            if (isTime2)
+                errs.mApoErrorCovar(ii, jj) *= 1e-9;
+        }
+    }
+
+    constexpr double absTol = 1e-6;
+    constexpr double relTol = 1e-6;
+
+    auto sixResult = proj->computeComponentErrorApo();
+    math::linear::MatrixMxN<2,2> sarkitResult({
+        5.9068025567003,   320.10103201673,   320.10103201673,   142851.17711873
+    });
+
+    TEST_ASSERT_EQ_MATRIX(sixResult, sarkitResult, absTol, relTol);
+}
+
+TEST_CASE(testMonostaticCompositeErrors)
+{
+    auto proj = buildProjectionModel("example-sicd-1.3.0.xml");
+    auto& errs = proj->getErrors();
+
+    // Invalidate all parameters to check that ones we do not explicitly set are
+    // not being used in any calculation
+    invalidate_error_parameters(errs);
+
+    errs.mCompositeErrorCovar = math::linear::MatrixMxN<2,2>({
+                  6.40625,           14.1875,           14.1875,           5.78125
+    });
+
+    constexpr double absTol = 1e-6;
+    constexpr double relTol = 1e-6;
+
+    auto sixResult = proj->computeCompositeErrorNoApo();
+    math::linear::MatrixMxN<2,2> sarkitResult({
+        6.40625,           14.1875,           14.1875,           5.78125
+    });
+
+    TEST_ASSERT_EQ_MATRIX(sixResult, sarkitResult, absTol, relTol);
+}
+
+TEST_CASE(testMonostaticCompositeApoErrors)
+{
+    auto proj = buildProjectionModel("example-sicd-1.3.0.xml");
+    auto& errs = proj->getErrors();
+
+    // Invalidate all parameters to check that ones we do not explicitly set are
+    // not being used in any calculation
+    invalidate_error_parameters(errs);
+
+    errs.mCompositeApoErrorCovar = math::linear::MatrixMxN<2,2>({
+                  6.40625,           14.1875,           14.1875,           5.78125
+    });
+
+    constexpr double absTol = 1e-6;
+    constexpr double relTol = 1e-6;
+
+    auto sixResult = proj->computeCompositeErrorApo();
+    math::linear::MatrixMxN<2,2> sarkitResult({
+        6.40625,           14.1875,           14.1875,           5.78125
+    });
+
+    TEST_ASSERT_EQ_MATRIX(sixResult, sarkitResult, absTol, relTol);
+}
+
+
+TEST_CASE(testBistaticComponentErrors)
+{
+    auto proj = buildProjectionModel("example-sicd-1.5-errs.xml");
+    auto& errs = proj->getErrors();
+
+    // Invalidate all parameters to check that ones we do not explicitly set are
+    // not being used in any calculation
+    invalidate_error_parameters(errs);
+
+    // Outputs of this generator must match the python generator outputs in the
+    // script being used to generate the testData array below
+    std::mt19937 rng(1357);
+
+    auto pvCov = random_covariance_matrix<12>(rng);
+    auto xrtfCov = random_covariance_matrix<4>(rng).scale(1e-17);
+    auto atmCov = random_covariance_matrix<2>(rng).scale(1e-17);
+    auto unmodeled = random_covariance_matrix<2>(rng);
+
+    errs.mBistaticSensorErrorCovar = 0.;
+    errs.mBistaticSensorErrorCovar.addInPlace(pvCov);
+    errs.mBistaticSensorErrorCovar.addInPlace(xrtfCov, 12, 12);
+    errs.mBistaticAtmosphericErrorCovar = atmCov;
+    errs.mUnmodeledErrorCovar = unmodeled;
+
+    scene::FrameType frameTypes[3] = {scene::FrameType::ECF, scene::FrameType::RIC_ECF, scene::FrameType::RIC_ECI};
+
+    double testData[] = {
+          17.787377698257,  -298.77008688505,  -298.77008688505,  -12661.618221199,
+          16.667756562387,  -291.91193260119,  -291.91193260119,  -33.790803060599,
+          16.743346981942,  -292.72489823451,  -292.72489823451,   -655.1992854918,
+          16.432892456791,  -535.30231121625,  -535.30231121625,  -623.31608154537,
+           14.27010202433,   -438.3447349504,   -438.3447349504,   7604.5560587749,
+          14.408257250046,  -444.46721280389,  -444.46721280389,   7221.6962607353,
+          16.475990079377,  -522.64095895016,  -522.64095895016,  -1748.6746224108,
+          14.355093957186,  -430.71408081179,  -430.71408081179,   6862.5393860519,
+          14.490500804995,  -436.54532512216,  -436.54532512216,   6458.0072977748,
+    };
+
+    constexpr double absTol = 1e-6;
+    constexpr double relTol = 1e-6;
+
+    size_t idx = 0;
+    for (size_t ti = 0; ti < 3; ti++)
+    {
+        errs.mTxFrameType = frameTypes[ti];
+        for (size_t ri = 0; ri < 3; ri++)
+        {
+            errs.mRcvFrameType = frameTypes[ri];
+
+            auto sixResult = proj->computeComponentErrorNoApo();
+            math::linear::MatrixMxN<2,2> sarkitResult(&testData[idx]);
+
+            TEST_ASSERT_EQ_MATRIX(sixResult, sarkitResult, absTol, relTol);
+
+            idx += 4;
+        }
+    }
+}
+
+TEST_CASE(testBistaticComponentApoErrors)
+{
+    auto proj = buildProjectionModel("example-sicd-1.5-errs.xml");
+    auto& errs = proj->getErrors();
+
+    // Invalidate all parameters to check that ones we do not explicitly set are
+    // not being used in any calculation
+    invalidate_error_parameters(errs);
+
+    // Outputs of this generator must match the python generator outputs in the
+    // script being used to generate the testData array below
+    std::mt19937 rng(1357);
+
+    errs.mBistaticApoErrorCovar = random_covariance_matrix<16>(rng);
+    for (size_t ii = 0; ii < 16; ii++)
+    {
+        bool isTime1 = (ii == 6 || ii == 7 || ii == 14 || ii == 15);
+        for (size_t jj = 0; jj < 16; jj++)
+        {
+            bool isTime2 = (jj == 6 || jj == 7 || jj == 14 || jj == 15);
+            if (isTime1)
+                errs.mBistaticApoErrorCovar(ii, jj) *= 1e-9;
+            if (isTime2)
+                errs.mBistaticApoErrorCovar(ii, jj) *= 1e-9;
+        }
+    }
+
+    constexpr double absTol = 1e-6;
+    constexpr double relTol = 1e-6;
+
+    auto sixResult = proj->computeComponentErrorApo();
+    math::linear::MatrixMxN<2,2> sarkitResult({
+        2.7495589000063,   427.84256819643,   427.84256819643,   184.38710447078
+    });
+
+    TEST_ASSERT_EQ_MATRIX(sixResult, sarkitResult, absTol, relTol);
+}
+
+TEST_CASE(testBistaticCompositeErrors)
+{
+    auto proj = buildProjectionModel("example-sicd-1.5-errs.xml");
+    auto& errs = proj->getErrors();
+
+    // Invalidate all parameters to check that ones we do not explicitly set are
+    // not being used in any calculation
+    invalidate_error_parameters(errs);
+
+    errs.mBistaticCompositeErrorCovar = math::linear::MatrixMxN<2,2>({
+                  6.40625,           14.1875,           14.1875,           5.78125
+    });
+
+    constexpr double absTol = 1e-6;
+    constexpr double relTol = 1e-6;
+
+    auto sixResult = proj->computeCompositeErrorNoApo();
+    math::linear::MatrixMxN<2,2> sarkitResult({
+        6.7795396558074,   1337.7572998089,   1337.7572998089,   48508.239848682
+    });
+
+    TEST_ASSERT_EQ_MATRIX(sixResult, sarkitResult, absTol, relTol);
+}
+
+TEST_CASE(testBistaticCompositeApoErrors)
+{
+    auto proj = buildProjectionModel("example-sicd-1.5-errs.xml");
+    auto& errs = proj->getErrors();
+
+    // Invalidate all parameters to check that ones we do not explicitly set are
+    // not being used in any calculation
+    invalidate_error_parameters(errs);
+
+    errs.mBistaticCompositeApoErrorCovar = math::linear::MatrixMxN<2,2>({
+                  6.40625,           14.1875,           14.1875,           5.78125
+    });
+
+    constexpr double absTol = 1e-6;
+    constexpr double relTol = 1e-6;
+
+    auto sixResult = proj->computeCompositeErrorApo();
+    math::linear::MatrixMxN<2,2> sarkitResult({
+        6.7795396558074,   1337.7572998089,   1337.7572998089,   48508.239848682
+    });
+
+    TEST_ASSERT_EQ_MATRIX(sixResult, sarkitResult, absTol, relTol);
+}
+
+
+TEST_CASE(testMonostaticFinalError)
+{
+    auto proj = buildProjectionModel("example-sicd-1.3.0.xml");
+    auto& errs = proj->getErrors();
+
+    // Invalidate all parameters because they should not be used below
+    invalidate_error_parameters(errs);
+
+    constexpr double absTol = 1e-6;
+    constexpr double relTol = 1e-6;
+
+    math::linear::MatrixMxN<2, 2> c_ilpt_rgaz({12.3456, 3.4567, 3.4567, 78.1234});
+
+    math::linear::MatrixMxN<2, 2> c_il_sel(0.);
+    c_il_sel(0, 0) = math::square(0.5);
+    c_il_sel(0, 1) = c_il_sel(1, 0) = math::square(0.1);
+    c_il_sel(1, 1) = math::square(0.6);
+    double var_hae = math::square(1.5);
+
+    auto c_i2s = proj->computeImageToSceneError(c_ilpt_rgaz, c_il_sel, var_hae);
+
+    math::linear::MatrixMxN<3,3> c_i2s_expected({
+                     2.25, -0.97738578003487,  -0.8756508934542, -0.97738578003487,   50.138281563051,  -30.655195410992,  -0.8756508934542,  -30.655195410992,   46.040542768561,
+    });
+
+    TEST_ASSERT_EQ_MATRIX(c_i2s, c_i2s_expected, absTol, relTol);
+
+    math::linear::MatrixMxN<3, 3> c_pt_sel(0.);
+    c_pt_sel(0, 0) = math::square(0.5);
+    c_pt_sel(1, 1) = math::square(0.6);
+    c_pt_sel(2, 2) = math::square(0.7);
+    c_pt_sel(0, 1) = c_pt_sel(1, 0) = math::square(0.1);
+    c_pt_sel(0, 2) = c_pt_sel(2, 0) = math::square(0.2);
+    c_pt_sel(1, 2) = c_pt_sel(2, 1) = math::square(0.3);
+
+    auto c_s2i = proj->computeSceneToImageError(c_ilpt_rgaz, c_pt_sel);
+
+    math::linear::MatrixMxN<2,2> c_s2i_expected({
+          12.829410127258,   3.4639720629176,   3.4639720629176,   78.474131130637,
+    });
+
+    TEST_ASSERT_EQ_MATRIX(c_s2i, c_s2i_expected, absTol, relTol);
+}
+
+TEST_CASE(testBistaticFinalError)
+{
+    auto proj = buildProjectionModel("example-sicd-1.5-errs.xml");
+    auto& errs = proj->getErrors();
+
+    // Invalidate all parameters because they should not be used below
+    invalidate_error_parameters(errs);
+
+    constexpr double absTol = 1e-6;
+    constexpr double relTol = 1e-6;
+
+    math::linear::MatrixMxN<2, 2> c_ilpt_rgaz({12.3456, 3.4567, 3.4567, 78.1234});
+
+    math::linear::MatrixMxN<2, 2> c_il_sel(0.);
+    c_il_sel(0, 0) = math::square(0.5);
+    c_il_sel(0, 1) = c_il_sel(1, 0) = math::square(0.1);
+    c_il_sel(1, 1) = math::square(0.6);
+    double var_hae = math::square(1.5);
+
+    auto c_i2s = proj->computeImageToSceneError(c_ilpt_rgaz, c_il_sel, var_hae);
+
+    math::linear::MatrixMxN<3,3> c_i2s_expected({
+                     2.25, -0.32776150458015,   2.5977453439351, -0.32776150458015,   78.163665466418,   4.8603013155746,   2.5977453439351,   4.8603013155746,   32.780587021498,
+    });
+
+    TEST_ASSERT_EQ_MATRIX(c_i2s, c_i2s_expected, absTol, relTol);
+
+    math::linear::MatrixMxN<3, 3> c_pt_sel(0.);
+    c_pt_sel(0, 0) = math::square(0.5);
+    c_pt_sel(1, 1) = math::square(0.6);
+    c_pt_sel(2, 2) = math::square(0.7);
+    c_pt_sel(0, 1) = c_pt_sel(1, 0) = math::square(0.1);
+    c_pt_sel(0, 2) = c_pt_sel(2, 0) = math::square(0.2);
+    c_pt_sel(1, 2) = c_pt_sel(2, 1) = math::square(0.3);
+
+    auto c_s2i = proj->computeSceneToImageError(c_ilpt_rgaz, c_pt_sel);
+
+    math::linear::MatrixMxN<2,2> c_s2i_expected({
+          12.644762711639,   3.4041384790063,   3.4041384790063,   78.513982803088,
+    });
+
+    TEST_ASSERT_EQ_MATRIX(c_s2i, c_s2i_expected, absTol, relTol);
+}
+
+
 TEST_MAIN(
     TEST_CHECK(testMonostaticImageToScene);
     TEST_CHECK(testBistaticImageToScene);
@@ -692,4 +1108,17 @@ TEST_MAIN(
 
     TEST_CHECK(testMonostaticSceneToImageWithAPOs);
     TEST_CHECK(testBistaticSceneToImageWithAPOs);
+
+    TEST_CHECK(testMonostaticComponentErrors);
+    TEST_CHECK(testMonostaticComponentApoErrors);
+    TEST_CHECK(testMonostaticCompositeErrors);
+    TEST_CHECK(testMonostaticCompositeApoErrors);
+
+    TEST_CHECK(testBistaticComponentErrors);
+    TEST_CHECK(testBistaticComponentApoErrors);
+    TEST_CHECK(testBistaticCompositeErrors);
+    TEST_CHECK(testBistaticCompositeApoErrors);
+
+    TEST_CHECK(testMonostaticFinalError);
+    TEST_CHECK(testBistaticFinalError);
     )

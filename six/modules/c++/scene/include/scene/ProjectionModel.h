@@ -306,33 +306,17 @@ public:
 
 
     // Error statistics
-    // 12.4.1 APOs Not Applied w/ SCP Composite Statistics  (Vol 3 pg 144)
-    virtual math::linear::MatrixMxN<2, 2> computeCompositeErrorNoApo() const
-    {
-        math::linear::MatrixMxN<2, 2> res = 0.0;
-        return res;
-    }
+    // APOs Not Applied w/ SCP Composite Statistics
+    virtual math::linear::MatrixMxN<2, 2> computeCompositeErrorNoApo() const = 0;
 
-    // 12.4.2 APOs Not Applied w/ SCP Component Statistics  (Vol 3 pg 144)
-    virtual math::linear::MatrixMxN<2, 2> computeComponentErrorNoApo() const
-    {
-        math::linear::MatrixMxN<2, 2> res = 0.0;
-        return res;
-    }
+    // APOs Not Applied w/ SCP Component Statistics
+    virtual math::linear::MatrixMxN<2, 2> computeComponentErrorNoApo() const = 0;
 
-    // 12.4.3 APOs Applied w/ APO Composite Statistics (Vol 3 pg 147)
-    virtual math::linear::MatrixMxN<2, 2> computeCompositeErrorApo() const
-    {
-        math::linear::MatrixMxN<2, 2> res = 0.0;
-        return res;
-    }
+    // APOs Applied w/ APO Composite Statistics
+    virtual math::linear::MatrixMxN<2, 2> computeCompositeErrorApo() const = 0;
 
-    // 12.4.4 APOs Applied w/ SCP Component Statistics (Vol 3 pg 147)
-    virtual math::linear::MatrixMxN<2, 2> computeComponentErrorApo() const
-    {
-        math::linear::MatrixMxN<2, 2> res = 0.0;
-        return res;
-    }
+    // APOs Applied w/ SCP Component Statistics
+    virtual math::linear::MatrixMxN<2, 2> computeComponentErrorApo() const = 0;
 
     // 12.5 Image-to-Scene Error Propagation (Vol 3 pg 149)
     virtual math::linear::MatrixMxN<3, 3> computeImageToSceneError(
@@ -420,6 +404,18 @@ public:
     ImageLocationSensitivityMatrices computeImageLocationSensitivityMatrices() const override;
 
     PVTSensitivityMatrices computePVTSensitivityMatrices(const Vector3& pt0) const;
+
+    // 12.3.1 APOs Not Applied w/ SCP Composite Statistics  (Vol 3 pg 140)
+    math::linear::MatrixMxN<2, 2> computeCompositeErrorNoApo() const override;
+
+    // 12.3.2 APOs Not Applied w/ SCP Component Statistics  (Vol 3 pg 140)
+    math::linear::MatrixMxN<2, 2> computeComponentErrorNoApo() const override;
+
+    // 12.3.3 APOs Applied w/ APO Composite Statistics (Vol 3 pg 142)
+    math::linear::MatrixMxN<2, 2> computeCompositeErrorApo() const override;
+
+    // 12.3.4 APOs Applied w/ SCP Component Statistics (Vol 3 pg 143)
+    math::linear::MatrixMxN<2, 2> computeComponentErrorApo() const override;
 
     AdjustableParams& getAdjustableParams() override
     {

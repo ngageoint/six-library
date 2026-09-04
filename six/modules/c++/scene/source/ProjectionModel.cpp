@@ -33,7 +33,6 @@
 #undef min
 #undef max
 
-
 namespace  // Separate namespace for helper functions
 {
 constexpr double DELTA_GP_MAX = 0.0000001;
@@ -63,6 +62,23 @@ void assign_row(math::linear::MatrixMxN<_MD, 3, double>& mat, size_t idx, const 
     mat(idx, 0) = row[0];
     mat(idx, 1) = row[1];
     mat(idx, 2) = row[2];
+}
+
+template <long unsigned int N, long unsigned int M>
+math::linear::MatrixMxN<N,N> subsetMatrix(const math::linear::MatrixMxN<M,M>& input)
+{
+    static_assert(M >= N, "Matrix input smaller than output");
+
+    math::linear::MatrixMxN<N,N> output;
+    for (size_t idx1 = 0; idx1 < N; idx1++)
+    {
+        for (size_t idx2 = 0; idx2 < N; idx2++)
+        {
+            output[idx1][idx2] = input[idx1][idx2];
+        }
+    }
+
+    return output;
 }
 
 // Returns matrix for RIC to ECEF coordinate transform.
@@ -841,10 +857,10 @@ math::linear::MatrixMxN<7, 7> ProjectionModel::getErrorCovariance(
         cAZSF = mLookDir * estRCOA * cotDca0;
     }
     math::linear::MatrixMxN<3, 3> clkMat3D(0.0);
-    clkMat3D(0, 0) = cRGSF * cRGSF * mErrors.mClkSF;
-    clkMat3D(0, 1) = cRGSF * cAZSF * mErrors.mClkSF;
-    clkMat3D(1, 0) = cRGSF * cAZSF * mErrors.mClkSF;
-    clkMat3D(1, 1) = cAZSF * cAZSF * mErrors.mClkSF;
+    clkMat3D(0, 0) = cRGSF * cRGSF * mErrors.mVarClkSF;
+    clkMat3D(0, 1) = cRGSF * cAZSF * mErrors.mVarClkSF;
+    clkMat3D(1, 0) = cRGSF * cAZSF * mErrors.mVarClkSF;
+    clkMat3D(1, 1) = cAZSF * cAZSF * mErrors.mVarClkSF;
 
     // Converting Tropo, Iono, and Clock Errors from
     // Range & Azimuth Errors to RIC Errors
@@ -1104,6 +1120,125 @@ ProjectionModel::computePVTSensitivityMatrices(const Vector3& pt0) const
         m_RRdot_delta_VARP,
         m_RRdot_CLK_SF
     };
+}
+
+// 12.3.1 APOs Not Applied w/ SCP Composite Statistics  (Vol 3 pg 140)
+math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorNoApo() const
+{
+    math::linear::MatrixMxN<2, 2> res(0.);
+
+    // Check if unmodeled error covariance is populated (SAMH, there must be a better way?)
+    if (mErrors.mCompositeErrorCovar(0, 0) != 0.0)
+    {
+        res = mErrors.mCompositeErrorCovar;
+    }
+
+    // SAMH this will return a matrix of zeros if BistaticCompositeSCP is empty
+    return res;
+}
+
+// 12.3.2 APOs Not Applied w/ SCP Component Statistics  (Vol 3 pg 140)
+math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo() const
+{
+    // Check if bistatic error statistics are populated (SAMH is there a better way? )
+    if (mErrors.mSensorErrorCovar(0, 0) == 0.0 &&
+        mErrors.mIonoErrorCovar(0, 0) == 0.0 &&
+        mErrors.mTropoErrorCovar(0, 0) == 0.0)
+    {
+        // Fall back to unmodeled composite error if component stats are absent
+        return computeCompositeErrorNoApo();
+    }
+
+    PVTSensitivityMatrices pvtMats = computePVTSensitivityMatrices(mSCP);
+    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices();
+    ImageLocationSensitivityMatrices ilMats = computeImageLocationSensitivityMatrices();
+
+    MatrixMxN<2, 6> m_rrdot_apv(0.);
+    m_rrdot_apv.addInPlace(pvtMats.m_RRdot_delta_ARP);
+    m_rrdot_apv.addInPlace(pvtMats.m_RRdot_delta_VARP, 0, 3);
+
+    double tCOA = mTimeCOAPoly(0., 0.);
+    const Vector3 arpCOA = mARPPoly(tCOA);
+    const Vector3 velCOA = mARPVelPoly(tCOA);
+
+    MatrixMxN<6, 6> t_ecef_aif = computeEcefPvTransformation(arpCOA, velCOA, mErrors.mFrameType);
+
+    MatrixMxN<6, 6> C_AIF_APV = subsetMatrix<6,7>(mErrors.mSensorErrorCovar);
+
+    // (1) pg 141
+    MatrixMxN<2, 2> C_APV_RRdot = m_rrdot_apv * t_ecef_aif * C_AIF_APV * (m_rrdot_apv * t_ecef_aif).transpose();
+
+    // (2) pg 141
+    MatrixMxN<2, 2> C_RB_RRdot({mErrors.mSensorErrorCovar(6, 6), 0., 0., 0.});
+
+    // (3) pg 141
+    MatrixMxN<2, 2> C_CLKSF_RRdot = pvtMats.m_RRdot_clk_SF * pvtMats.m_RRdot_clk_SF.transpose() * mErrors.mVarClkSF;
+
+    // (4) pg 141
+    MatrixMxN<2, 2> C_TROP_RRdot({mErrors.mTropoErrorCovar(0, 0), 0., 0., 0.});
+
+    // (5) pg 142
+    const MatrixMxN<2, 2>& C_IONO_RRdot = mErrors.mIonoErrorCovar;
+
+    // (6) pg 142
+    MatrixMxN<2, 2> C_UI_RRdot = ilMats.m_RRdot_IL * mErrors.mUnmodeledErrorCovar * ilMats.m_RRdot_IL.transpose();
+
+    // (7) pg 142
+    MatrixMxN<2, 2> C_ILPT_RRdot = C_APV_RRdot + C_RB_RRdot + C_CLKSF_RRdot + C_TROP_RRdot + C_IONO_RRdot + C_UI_RRdot;
+
+    MatrixMxN<2, 2> M_RGAZ_RRdot = -spMats.m_SPXY_RRdot;
+    MatrixMxN<2, 2> C_ILPT_RGAZ = M_RGAZ_RRdot * C_ILPT_RRdot * M_RGAZ_RRdot.transpose();
+
+    return C_ILPT_RGAZ;
+}
+
+// 12.3.3 APOs Applied w/ APO Composite Statistics (Vol 3 pg 142)
+math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorApo() const
+{
+    math::linear::MatrixMxN<2, 2> res = 0.0;
+
+    // Check if unmodeled error covariance is populated (SAMH, there must be a better way?)
+    if (mErrors.mCompositeApoErrorCovar(0, 0) != 0.0)
+    {
+        res = mErrors.mCompositeApoErrorCovar;
+    }
+
+    return res;
+}
+
+// 12.3.4 APOs Applied w/ SCP Component Statistics (Vol 3 pg 143)
+math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorApo() const
+{
+    MatrixMxN<2, 2>  c_ilpt_rgaz(0.);
+
+    // Check if sensor error covariance is populated
+    if (mErrors.mApoErrorCovar(0, 0) == 0.0)
+    {
+        return c_ilpt_rgaz; // SAMH this probably isn't how we want to handle this
+    }
+
+    PVTSensitivityMatrices pvtMats = computePVTSensitivityMatrices(mSCP);
+    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices();
+
+    // (1) Form the 2 x 8 sensitivity matrix M_RRdot_XRT. ( Vol 3 pg 143 )
+    MatrixMxN<2, 2> M_RRdot_XRT({-math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC/2.,
+                                 +math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC/2.,
+                                0., 0.});
+
+    // (2) Form the 2 x 8 sensitivity matrix M_APOM. ( Vol 3 pg 143 )
+    MatrixMxN<2, 8> M_RRdot_APOM(0.);
+    M_RRdot_APOM.addInPlace(pvtMats.m_RRdot_delta_ARP);
+    M_RRdot_APOM.addInPlace(pvtMats.m_RRdot_delta_VARP, 0, 3);
+    M_RRdot_APOM.addInPlace(M_RRdot_XRT, 0, 6);
+
+    // (3) ( Vol 3 pg 143 )
+    MatrixMxN<2, 2> C_ILPT_RRdot = M_RRdot_APOM * mErrors.mApoErrorCovar * M_RRdot_APOM.transpose();
+
+    // (4) ( Vol 3 pg 143 )
+    MatrixMxN<2, 2> M_RGAZ_RRdot = -spMats.m_SPXY_RRdot;
+    c_ilpt_rgaz = M_RGAZ_RRdot * C_ILPT_RRdot * M_RGAZ_RRdot.transpose();
+
+    return c_ilpt_rgaz;
 }
 
 ProjectionModelWithImageVectors::ProjectionModelWithImageVectors(

@@ -34,20 +34,26 @@ struct SIX_SCENE_API Errors
 {
     Errors() = default;
 
+    // Unmodeled error for both monostatic and bistatic
+    math::linear::MatrixMxN<2, 2> mUnmodeledErrorCovar = 0.0;
+
+    // Monostatic error covariances (Vol 1. Table 3-12 pg 62)
     FrameType mFrameType = FrameType::RIC_ECF;
     math::linear::MatrixMxN<7, 7> mSensorErrorCovar = 0.0;
-    math::linear::MatrixMxN<2, 2> mUnmodeledErrorCovar = 0.0;
     math::linear::MatrixMxN<2, 2> mIonoErrorCovar = 0.0;
     math::linear::MatrixMxN<1, 1> mTropoErrorCovar = 0.0;
-    double mPositionCorrCoefZero = 0.0;
-    double mPositionDecorrRate = 0.0;
-    double mRangeCorrCoefZero = 0.0;
-    double mRangeDecorrRate = 0.0;
-    double mClkSF = 0.0;
+    math::linear::MatrixMxN<2, 2> mCompositeErrorCovar = 0.0;
 
     // Monostatic APO error covariances
     math::linear::MatrixMxN<8, 8> mApoErrorCovar = 0.0;
     math::linear::MatrixMxN<2, 2> mCompositeApoErrorCovar = 0.0;
+    double mVarClkSF = 0.0;
+
+    // Monostatic time/frequency decorrelation parameters (Vol 1 Table 3-12 pg 63)
+    double mPositionCorrCoefZero = 0.0;
+    double mPositionDecorrRate = 0.0;
+    double mRangeCorrCoefZero = 0.0;
+    double mRangeDecorrRate = 0.0;
 
     // Bistatic error covariances (Vol 1. Table 3-12 pg 65)
     FrameType mTxFrameType = FrameType::RIC_ECF;

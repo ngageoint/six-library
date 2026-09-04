@@ -817,7 +817,7 @@ void six::getErrors(const ErrorStatistics* errorStats,
                 rangeBias = value(radarSensor.rangeBias);
                 if (has_value(radarSensor.clockFreqSF))
                 {
-                    errors.mClkSF =
+                    errors.mVarClkSF =
                             math::square(value(radarSensor.clockFreqSF));
                 }
             }
@@ -923,10 +923,10 @@ void six::getErrors(const ErrorStatistics* errorStats,
                 const types::RgAz<double> composite(compositeSCP->xErr, compositeSCP->yErr);
                 const double corr = compositeSCP->xyErr;
 
-                auto& unmodeledErrorCovar = errors.mUnmodeledErrorCovar;
-                unmodeledErrorCovar(0, 0) = math::square(composite.rg);
-                unmodeledErrorCovar(1, 1) = math::square(composite.az);
-                unmodeledErrorCovar(0, 1) = unmodeledErrorCovar(1, 0) = corr * (composite.rg * composite.az);
+                auto& compositeErrorCovar = errors.mCompositeErrorCovar;
+                compositeErrorCovar(0, 0) = math::square(composite.rg);
+                compositeErrorCovar(1, 1) = math::square(composite.az);
+                compositeErrorCovar(0, 1) = compositeErrorCovar(1, 0) = corr * (composite.rg * composite.az);
             }
         }
 
