@@ -53,25 +53,6 @@ double getCenterTime(const six::sidd::DerivedData& derived)
                 2;
     }
 }
-
-namespace
-{
-void getErrors(const six::sidd::DerivedData& data, scene::Errors& errors)
-{
-    if (data.exploitationFeatures->collections.size() < 1 ||
-        !data.exploitationFeatures->collections[0]->geometry ||
-        six::Init::isUndefined(data.exploitationFeatures->collections[0]->geometry->graze))
-    {
-        throw except::Exception(Ctxt("Need grazing angle for collection"));
-    }
-
-    // Alternately could recompute grazing angle using TimeCOAPoly and ARPPoly
-
-    six::getErrors(data.errorStatistics.get(),
-                   data.exploitationFeatures->collections[0]->geometry->graze,
-                   errors);
-}
-}
 }
 
 namespace six
@@ -444,9 +425,12 @@ std::unique_ptr<scene::ProjectionModel> Utilities::getProjectionModel(
 {
     const int lookDir = getSideOfTrack(data);
     scene::Errors errors;
-    ::getErrors(*data, errors);
 
     std::unique_ptr<scene::SceneGeometry> geom(getSceneGeometry(data));
+
+    six::getErrors(data->errorStatistics.get(),
+                   geom->getETPGrazingAngle(),
+                   errors);
 
     const six::ProjectionType gridType =
             data->measurement->projection->projectionType;
