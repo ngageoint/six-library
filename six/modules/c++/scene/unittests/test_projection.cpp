@@ -329,6 +329,7 @@ TEST_CASE(testMonostaticPartials)
     constexpr double absTol = 0.001;
     constexpr double relTol = 0.001;
 
+    // Calculate the approximate partials using the sensitivity matrices
     const math::linear::MatrixMxN<2,3> s2ip_expected = ilsm.m_IL_PT;
     const math::linear::MatrixMxN<3,2> i2sp_expected = spsm.m_PT_GPXY * spsm.m_GPXY_SPXY * ilsm.m_SPXY_IL;
     const math::linear::MatrixMxN<2,2> sp2ip_expected = ilsm.m_SPXY_IL * ilsm.m_IL_SPXY;
@@ -358,9 +359,9 @@ TEST_CASE(testBistaticPartials)
 
     auto s2ip = proj->sceneToImagePartials(scp);
     auto i2sp = proj->imageToScenePartials({0., 0.}, 0.);
-    //auto sl2ip = proj->slantToImagePartials({0., 0.});
+    //auto sl2ip = proj->slantToImagePartials({0., 0.}); // not implemented
     auto i2shp = proj->imageToSceneHeightPartial({0., 0.}, 0.);
-    //auto s2isp = projBistat->sceneToImageSensorPartials(scp);
+    //auto s2isp = projBistat->sceneToImageSensorPartials(scp); // not implemented
 
     constexpr double absTol = 0.002;
     constexpr double relTol = 0.002;
@@ -1090,6 +1091,198 @@ TEST_CASE(testBistaticFinalError)
 }
 
 
+TEST_CASE(testMonostaticFieldMapping)
+{
+    /* When reading a SICD file, the XML fields are mapped directly into a
+     * six::ErrorStatistics structure.  As stored in XML, the metadata contains
+     * a lot of standard deviations and correlation coefficients.  The
+     * projection and error propagation functions use a six::Errors structure,
+     * which contains the same information as covariance matrices.  The
+     * six::getErrors function performs the mapping between structure types.
+     *
+     * This test checks the trickier parts of the error statistics mapping,
+     * along with the Adjustable Parameter Offsets (APOs) mapping.  This test is
+     * limited to values used in monostatic error propagation.
+     */
+    six::ErrorStatistics errorStats;
+
+    errorStats.compositeSCP.reset(new six::CompositeSCP(six::CompositeSCP::RG_AZ));
+    errorStats.compositeSCP->xErr = 5;
+    errorStats.compositeSCP->xyErr = 0.1;
+    errorStats.compositeSCP->yErr = 6;
+
+    errorStats.components.reset(new six::Components());
+    errorStats.components->posVelError.reset(new six::PosVelError());
+    errorStats.components->posVelError->p1 = 1.;
+    errorStats.components->posVelError->p2 = 2.;
+    errorStats.components->posVelError->p3 = 3.;
+    errorStats.components->posVelError->v1 = 0.1;
+    errorStats.components->posVelError->v2 = 0.2;
+    errorStats.components->posVelError->v3 = 0.3;
+    errorStats.components->posVelError->corrCoefs.reset(new six::CorrCoefs());
+    errorStats.components->posVelError->corrCoefs->p2v1 = 0.5;
+    errorStats.components->radarSensor.reset(new six::RadarSensor());
+    errorStats.components->radarSensor->rangeBias = 4;
+    errorStats.components->tropoError.reset(new six::TropoError());
+    errorStats.components->tropoError->tropoRangeVertical = 1.0;
+    errorStats.components->ionoError.reset(new six::IonoError());
+    errorStats.components->ionoError->ionoRangeVertical = 1.0;
+    errorStats.components->ionoError->ionoRangeRateVertical = 0.1;
+    errorStats.components->ionoError->ionoRgRgRateCC = 0.2;
+
+    errorStats.unmodeled = six::Unmodeled();
+    auto& unmodeled = six::value(errorStats.unmodeled);
+    unmodeled.Xrow = 1.7;
+    unmodeled.Ycol = 1.8;
+    unmodeled.XrowYcol = -0.86;
+
+    errorStats.adjustableParameterOffsets.reset(new six::AdjustableParameterOffsets());
+    errorStats.adjustableParameterOffsets->arpPosSCPCOA = {11., 12., 13.};
+    errorStats.adjustableParameterOffsets->arpVel = {1., 2., 3.};
+    errorStats.adjustableParameterOffsets->rcvTimeSCPCOA = 1.001;
+    errorStats.adjustableParameterOffsets->txTimeSCPCOA = 1.000;
+
+    scene::Errors errors;
+    const double grazeAngDeg = 30.;
+    six::getErrors(&errorStats, grazeAngDeg, errors);
+
+    // errorStats.compositeSCP as a covariance matrix
+    TEST_ASSERT_ALMOST_EQ(errors.mCompositeErrorCovar(0, 0), 25.);
+    TEST_ASSERT_ALMOST_EQ(errors.mCompositeErrorCovar(1, 0), 3.);
+    TEST_ASSERT_ALMOST_EQ(errors.mCompositeErrorCovar(0, 1), 3.);
+    TEST_ASSERT_ALMOST_EQ(errors.mCompositeErrorCovar(1, 1), 36.);
+
+    // check the diagonal and only one cross term
+    TEST_ASSERT_ALMOST_EQ(errors.mSensorErrorCovar(0, 0), 1.);
+    TEST_ASSERT_ALMOST_EQ(errors.mSensorErrorCovar(1, 1), 4.);
+    TEST_ASSERT_ALMOST_EQ(errors.mSensorErrorCovar(2, 2), 9.);
+    TEST_ASSERT_ALMOST_EQ(errors.mSensorErrorCovar(3, 3), 0.01);
+    TEST_ASSERT_ALMOST_EQ(errors.mSensorErrorCovar(4, 4), 0.04);
+    TEST_ASSERT_ALMOST_EQ(errors.mSensorErrorCovar(5, 5), 0.09);
+    TEST_ASSERT_ALMOST_EQ(errors.mSensorErrorCovar(6, 6), 16.);
+    TEST_ASSERT_ALMOST_EQ(errors.mSensorErrorCovar(1, 3), 0.1);
+
+    // tropo covariance is calculated from tropoRangeVertical and the grazing
+    // angle passed to six::getErrors
+    TEST_ASSERT_ALMOST_EQ(errors.mTropoErrorCovar(0, 0), 4.);
+
+    // iono covariance is calculated from tropoRangeVertical and the grazing
+    // angle passed to six::getErrors.  Note that error propagation does not use
+    // the range rate or cross terms currently.
+    TEST_ASSERT_ALMOST_EQ(errors.mIonoErrorCovar(0, 0), 4.);
+    TEST_ASSERT_ALMOST_EQ(errors.mIonoErrorCovar(0, 1), 0.08);
+    TEST_ASSERT_ALMOST_EQ(errors.mIonoErrorCovar(1, 0), 0.08);
+    TEST_ASSERT_ALMOST_EQ(errors.mIonoErrorCovar(1, 1), 0.04);
+
+    // errorStats.unmodeled as a covariance matrix
+    TEST_ASSERT_ALMOST_EQ(errors.mUnmodeledErrorCovar(0, 0), 2.89);
+    TEST_ASSERT_ALMOST_EQ(errors.mUnmodeledErrorCovar(0, 1), -2.6316);
+    TEST_ASSERT_ALMOST_EQ(errors.mUnmodeledErrorCovar(1, 0), -2.6316);
+    TEST_ASSERT_ALMOST_EQ(errors.mUnmodeledErrorCovar(1, 1), 3.24);
+
+    // mParams[6] is the range bias calculated from the rcvTimeSCPCOA and
+    // txTimeSCPCOA parameters
+    auto apos = six::sicd::Utilities::getAdjustableParams(&errorStats);
+    TEST_ASSERT_EQ(apos->getNumParams(), 7);
+    TEST_ASSERT_ALMOST_EQ(apos->mParams[0], 11.);
+    TEST_ASSERT_ALMOST_EQ(apos->mParams[1], 12.);
+    TEST_ASSERT_ALMOST_EQ(apos->mParams[2], 13.);
+    TEST_ASSERT_ALMOST_EQ(apos->mParams[3], 1.);
+    TEST_ASSERT_ALMOST_EQ(apos->mParams[4], 2.);
+    TEST_ASSERT_ALMOST_EQ(apos->mParams[5], 3.);
+    TEST_ASSERT_ALMOST_EQ(apos->mParams[6], 149896.229);
+}
+
+TEST_CASE(testBistaticFieldMapping)
+{
+    // Test the ErrorStatistics and APO field mappings for bistatic images
+    six::ErrorStatistics errorStats;
+
+    errorStats.bistaticCompositeSCP.reset(new six::BistaticCompositeSCP());
+    errorStats.bistaticCompositeSCP->rAvg = 5;
+    errorStats.bistaticCompositeSCP->rAvgRdotAvg = 0.1;
+    errorStats.bistaticCompositeSCP->rdotAvg = 6;
+
+    errorStats.bistaticComponents.reset(new six::BistaticComponents());
+    for (size_t i1 = 0; i1 < 6; i1++)
+    {
+        for (size_t i2 = 0; i2 < 6; i2++)
+        {
+            double sum = i1 + i2;
+            double diff = (int)i1 - (int)i2;
+            errorStats.bistaticComponents->posVelError.txPVCov(i1, i2) = sum + abs(diff)*0.1;
+            errorStats.bistaticComponents->posVelError.rcvPVCov(i1, i2) = 2*sum + abs(diff)*0.2;
+            errorStats.bistaticComponents->posVelError.txRcvPVXCov(i1, i2) = diff;
+        }
+    }
+    for (size_t i1 = 0; i1 < 4; i1++)
+    {
+        for (size_t i2 = 0; i2 < 4; i2++)
+        {
+            errorStats.bistaticComponents->radarSensor.txRcvTimeFreq(i1, i2) = (i1 + i2) / 1e9;
+        }
+    }
+    errorStats.bistaticComponents->atmosphericError.rcvSCP = 1.0;
+    errorStats.bistaticComponents->atmosphericError.txRcvCC = 0.1;
+    errorStats.bistaticComponents->atmosphericError.txSCP = 2.0;
+
+    errorStats.unmodeled = six::Unmodeled();
+    auto& unmodeled = six::value(errorStats.unmodeled);
+    unmodeled.Xrow = 1.7;
+    unmodeled.Ycol = 1.8;
+    unmodeled.XrowYcol = -0.86;
+
+    errorStats.bistaticAdjustableParameterOffsets.reset(new six::BistaticAdjustableParameterOffsets());
+    errorStats.bistaticAdjustableParameterOffsets->txPlatform.apcPosSCPCOA = {1., 2., 3.};
+    errorStats.bistaticAdjustableParameterOffsets->txPlatform.apcVel = {4., 5., 6.};
+    errorStats.bistaticAdjustableParameterOffsets->txPlatform.timeSCPCOA = 7;
+    errorStats.bistaticAdjustableParameterOffsets->txPlatform.clockFreqSF = 8.;
+    errorStats.bistaticAdjustableParameterOffsets->rcvPlatform.apcPosSCPCOA = {9., 10., 11.};
+    errorStats.bistaticAdjustableParameterOffsets->rcvPlatform.apcVel = {12., 13., 14.};
+    errorStats.bistaticAdjustableParameterOffsets->rcvPlatform.timeSCPCOA = 15;
+    errorStats.bistaticAdjustableParameterOffsets->rcvPlatform.clockFreqSF = 16.;
+
+    scene::Errors errors;
+    const double grazeAngDeg = nan("");  // should not be used for bistatic
+    six::getErrors(&errorStats, grazeAngDeg, errors);
+
+    // check covariance matrix symmetry
+    for (size_t i1 = 0; i1 < 16; i1++)
+    {
+        for (size_t i2 = i1 + 1; i2 < 16; i2++)
+        {
+            TEST_ASSERT_EQ(errors.mBistaticSensorErrorCovar(i1, i2), errors.mBistaticSensorErrorCovar(i2, i1));
+        }
+    }
+
+    // errorStats.bistaticCompositeSCP as a covariance matrix
+    TEST_ASSERT_ALMOST_EQ(errors.mBistaticCompositeErrorCovar(0, 0), 25.);
+    TEST_ASSERT_ALMOST_EQ(errors.mBistaticCompositeErrorCovar(1, 0), 3.);
+    TEST_ASSERT_ALMOST_EQ(errors.mBistaticCompositeErrorCovar(0, 1), 3.);
+    TEST_ASSERT_ALMOST_EQ(errors.mBistaticCompositeErrorCovar(1, 1), 36.);
+
+    // errorStats.atmosphericError as a covariance matrix
+    TEST_ASSERT_ALMOST_EQ(errors.mBistaticAtmosphericErrorCovar(0, 0), 1.);
+    TEST_ASSERT_ALMOST_EQ(errors.mBistaticAtmosphericErrorCovar(0, 1), 0.2);
+    TEST_ASSERT_ALMOST_EQ(errors.mBistaticAtmosphericErrorCovar(1, 0), 0.2);
+    TEST_ASSERT_ALMOST_EQ(errors.mBistaticAtmosphericErrorCovar(1, 1), 4.);
+
+    // errorStats.unmodeled as a covariance matrix
+    TEST_ASSERT_ALMOST_EQ(errors.mUnmodeledErrorCovar(0, 0), 2.89);
+    TEST_ASSERT_ALMOST_EQ(errors.mUnmodeledErrorCovar(0, 1), -2.6316);
+    TEST_ASSERT_ALMOST_EQ(errors.mUnmodeledErrorCovar(1, 0), -2.6316);
+    TEST_ASSERT_ALMOST_EQ(errors.mUnmodeledErrorCovar(1, 1), 3.24);
+
+    // check the order of parameters
+    auto apos = six::sicd::Utilities::getAdjustableParams(&errorStats);
+    TEST_ASSERT_EQ(apos->getNumParams(), 16);
+    for (size_t ii = 0; ii < 16; ii++)
+    {
+        TEST_ASSERT_ALMOST_EQ(apos->mParams[ii], ii + 1);
+    }
+}
+
+
 TEST_MAIN(
     TEST_CHECK(testMonostaticImageToScene);
     TEST_CHECK(testBistaticImageToScene);
@@ -1121,4 +1314,7 @@ TEST_MAIN(
 
     TEST_CHECK(testMonostaticFinalError);
     TEST_CHECK(testBistaticFinalError);
+
+    TEST_CHECK(testMonostaticFieldMapping);
+    TEST_CHECK(testBistaticFieldMapping);
     )

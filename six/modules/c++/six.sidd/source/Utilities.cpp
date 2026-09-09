@@ -58,18 +58,17 @@ namespace
 {
 void getErrors(const six::sidd::DerivedData& data, scene::Errors& errors)
 {
-    if (!data.measurement->projection->isMeasurable())
+    if (data.exploitationFeatures->collections.size() < 1 ||
+        !data.exploitationFeatures->collections[0]->geometry ||
+        six::Init::isUndefined(data.exploitationFeatures->collections[0]->geometry->graze))
     {
-        throw except::Exception(Ctxt("Need measurable projection"));
+        throw except::Exception(Ctxt("Need grazing angle for collection"));
     }
 
-    const six::sidd::MeasurableProjection* const projection =
-        dynamic_cast<const six::sidd::MeasurableProjection*>(
-                    data.measurement->projection.get());
+    // Alternately could recompute grazing angle using TimeCOAPoly and ARPPoly
 
     six::getErrors(data.errorStatistics.get(),
-                   types::RgAz<double>(projection->sampleSpacing.row,
-                                       projection->sampleSpacing.col),
+                   data.exploitationFeatures->collections[0]->geometry->graze,
                    errors);
 }
 }

@@ -69,8 +69,7 @@ namespace
 void getErrors(const six::sicd::ComplexData& data, scene::Errors& errors)
 {
     six::getErrors(data.errorStatistics.get(),
-                   types::RgAz<double>(data.grid->row->sampleSpacing,
-                                       data.grid->col->sampleSpacing),
+                   data.scpcoa->grazeAngle,
                    errors);
 }
 
@@ -451,7 +450,7 @@ scene::ProjectionModel* Utilities::getProjectionModel(
         throw except::Exception(Ctxt("Unknown collection type"));
     }
 
-    auto APOs = getAdjustableParams(data);
+    auto APOs = getAdjustableParams(data->errorStatistics.get());
     if (APOs)
     {
         model->getAdjustableParams() = *APOs;
@@ -461,15 +460,15 @@ scene::ProjectionModel* Utilities::getProjectionModel(
 }
 
 std::unique_ptr<scene::AdjustableParams>
-Utilities::getAdjustableParams(const ComplexData* data)
+Utilities::getAdjustableParams(const ErrorStatistics* errorStatistics)
 {
     std::unique_ptr<scene::AdjustableParams> apos;
 
-    if (data->errorStatistics)
+    if (errorStatistics)
     {
-        if (data->errorStatistics->adjustableParameterOffsets)
+        if (errorStatistics->adjustableParameterOffsets)
         {
-            const auto& monostatic = *data->errorStatistics->adjustableParameterOffsets;
+            const auto& monostatic = *errorStatistics->adjustableParameterOffsets;
 
             apos.reset(new scene::AdjustableParams(scene::AdjustableParams::MONOSTATIC));
             apos->mParams[0] = monostatic.arpPosSCPCOA[0];
@@ -480,12 +479,12 @@ Utilities::getAdjustableParams(const ComplexData* data)
             apos->mParams[4] = monostatic.arpVel[1];
             apos->mParams[5] = monostatic.arpVel[2];
 
-            apos->mParams[6] = (monostatic.txTimeSCPCOA + monostatic.rcvTimeSCPCOA) *
-                                math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC;
+            apos->mParams[6] = (monostatic.rcvTimeSCPCOA - monostatic.txTimeSCPCOA) *
+                                math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC / 2.;
         }
-        else if (data->errorStatistics->bistaticAdjustableParameterOffsets)
+        else if (errorStatistics->bistaticAdjustableParameterOffsets)
         {
-            const auto& bistatic = *data->errorStatistics->bistaticAdjustableParameterOffsets;
+            const auto& bistatic = *errorStatistics->bistaticAdjustableParameterOffsets;
 
             apos.reset(new scene::AdjustableParams(scene::AdjustableParams::BISTATIC));
 

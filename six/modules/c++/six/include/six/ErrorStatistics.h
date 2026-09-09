@@ -268,14 +268,14 @@ struct SIX_SIX_API TropoError
      *  incidence standard deviation.  Expressed as a
      *  two-range error
      */
-    double tropoRangeVertical = 0.0; // From Bill: "... all of those values can be safely set to 0."
+    double tropoRangeVertical = Init::undefined<double>();
 
     /*!
      *  (Optional) Troposphere two-way delay error for SCP COA
      *  incidence angle standard deviation.  Expressed
      *  as a two-way range error
      */
-    double tropoRangeSlant = 0.0; // From Bill: "... all of those values can be safely set to 0."
+    double tropoRangeSlant = Init::undefined<double>();
 
     /*!
      *  (Optional)
@@ -310,21 +310,21 @@ struct SIX_SIX_API IonoError
      *  incidence standard deviation.  Expressed as a
      *  two-way range error
      */
-    double ionoRangeVertical = 0.0; // From Bill: "... all of those values can be safely set to 0."
+    double ionoRangeVertical = Init::undefined<double>();
 
     /*!
      *  (Optional) Ionosphere two-way delay rate of change
      *  error for normal incidence standard deviation.
      *  Expressed as a two-way range error
      */
-    double ionoRangeRateVertical = 0.0; // From Bill: "... all of those values can be safely set to 0."
+    double ionoRangeRateVertical = Init::undefined<double>();
 
     /*!
      *  Ionosphere range error and range rate error correlation
      *  coefficient.
      *
      */
-    double ionoRgRgRateCC = 0.0; // From Bill: "... all of those values can be safely set to 0."
+    double ionoRgRgRateCC = Init::undefined<double>();
 
     /*!
      *  Ionosphere range error decorrelation ratio

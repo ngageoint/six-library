@@ -62,12 +62,12 @@ struct SIX_SICD_API Utilities final
             const scene::SceneGeometry* geom);
 
     /*!
-     * Build AdjustableParams from ComplexData members
-     * \param data ComplexData from which to construct AdjustableParams
-     * \return AdjustableParams from complexData if data available
+     * Build AdjustableParams from ErrorStatistics members
+     * \param data ErrorStatistics from which to construct AdjustableParams
+     * \return AdjustableParams from ErrorStatistics if data available
      */
     static std::unique_ptr<scene::AdjustableParams>
-    getAdjustableParams(const ComplexData* data);
+    getAdjustableParams(const ErrorStatistics* data);
 
     /*!
      * Get information in or deriveable from the ComplexData.

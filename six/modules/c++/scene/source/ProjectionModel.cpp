@@ -30,8 +30,7 @@
 #include "scene/Utilities.h"
 #include <iomanip>
 
-#undef min
-#undef max
+using math::linear::MatrixMxN;
 
 namespace  // Separate namespace for helper functions
 {
