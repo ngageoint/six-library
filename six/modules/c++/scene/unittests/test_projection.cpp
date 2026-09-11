@@ -240,7 +240,7 @@ TEST_CASE(testBistaticImageToConstHAE)
 }
 
 
-void runSceneToImage(const std::string& testName, const std::string& sicdName, const scene::Vector3& /*scp*/, const double testData[])
+void runSceneToImage(const std::string& testName, const std::string& sicdName, const double testData[])
 {
     auto proj = buildProjectionModel(sicdName);
 
@@ -269,7 +269,6 @@ void runSceneToImage(const std::string& testName, const std::string& sicdName, c
 TEST_CASE(testMonostaticSceneToImage)
 {
     const std::string sicdName = "example-sicd-1.3.0.xml";
-    const scene::Vector3 scp({6378137., 0., 0.});
 
     // Table built using a python script that uses sarkit
     const double testData[] = {
@@ -284,13 +283,12 @@ TEST_CASE(testMonostaticSceneToImage)
         std::numeric_limits<double>::quiet_NaN()
     };
 
-    runSceneToImage(testName, sicdName, scp, testData);
+    runSceneToImage(testName, sicdName, testData);
 }
 
 TEST_CASE(testBistaticSceneToImage)
 {
     const std::string sicdName = "example-sicd-1.5-errs.xml";
-    const scene::Vector3 scp({6378137., 0., 0.});
 
     // Table built using a python script that uses sarkit
     const double testData[] = {
@@ -305,7 +303,7 @@ TEST_CASE(testBistaticSceneToImage)
         std::numeric_limits<double>::quiet_NaN()
     };
 
-    runSceneToImage(testName, sicdName, scp, testData);
+    runSceneToImage(testName, sicdName, testData);
 }
 
 

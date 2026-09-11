@@ -42,28 +42,28 @@ public:
     {
     }
 
-    virtual types::RowCol<double> computeImageCoordinates(
-            const scene::Vector3& imagePlanePoint) const
+    types::RowCol<double> computeImageCoordinates(
+            const scene::Vector3& imagePlanePoint) const override
     {
         throw csm::Error(csm::Error::UNSUPPORTED_FUNCTION,
                          "Function not implemented",
                          "NullProjectionModel::computeImageCoordinates");
     }
 
-    virtual scene::Vector3 imageGridToECEF(
-            const types::RowCol<double> gridPt) const
+    scene::Vector3 imageGridToECEF(
+            const types::RowCol<double> gridPt) const override
     {
         throw csm::Error(csm::Error::UNSUPPORTED_FUNCTION,
                          "Function not implemented",
                          "NullProjectionModel::computeImageCoordinates");
     }
 
-    virtual void computeContour(const scene::Vector3& arpCOA,
+    void computeContour(const scene::Vector3& arpCOA,
                                 const scene::Vector3& velCOA,
                                 double timeCOA,
                                 const types::RowCol<double>& imageGridPoint,
                                 double* r,
-                                double* rDot) const
+                                double* rDot) const override
     {
         throw csm::Error(csm::Error::UNSUPPORTED_FUNCTION,
                          "Function not implemented",
@@ -383,17 +383,6 @@ void SIDDPolySensorModel::reinitialize(SIXSensorModelState& modelState)
 
     mProjection.reset(new NullProjectionModel(mData.get()));
 
-    // Force sensor covariance override, and force values to 0, so adjustable
-    // parameters get disabled and the user can't see or change them
-    modelState.setOverrideSensorCovariance(true);
-    for (size_t idx1 = 0; idx1 < MAX_NUM_PARAMS; idx1++)
-    {
-        for (size_t idx2 = 0; idx2 < MAX_NUM_PARAMS;
-             idx2++)
-        {
-            modelState.setSensorCovariance(idx1, idx2, 0.0);
-        }
-    }
     SIXSensorModel::reinitialize(modelState);
 }
 }

@@ -93,6 +93,18 @@ public:  // Model methods
      */
     std::string getPedigree() const override;
 
+public: // GeometricModel methods
+    /**
+     * Returns the number of adjustable parameters
+     *
+     * \return The number of adjustable parameters
+     */
+    int getNumParameters() const override
+    {
+        // Disable APOs for poly sensor model
+        return 0;
+    }
+
 public:  // RasterGM methods
     double getImageTime(const csm::ImageCoord& imagePt) const override;
 

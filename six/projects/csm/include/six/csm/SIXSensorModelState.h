@@ -93,29 +93,42 @@ public:
         mDatasetName = datasetName;
     }
 
-    /* Use overridden sensor covariance matrix */
-    bool getOverrideSensorCovariance() const
+    /* Use overridden adjustable parameter values */
+    bool getOverrideParameters() const
     {
-        return mOverrideSensorCovariance;
-    }
-    void setOverrideSensorCovariance(bool override)
-    {
-        mOverrideSensorCovariance = override;
+        return mOverrideParameters;
     }
 
-    /* Sensor covariance matrix */
-    double getSensorCovariance(int idx1, int idx2) const
+    void setOverrideParameters(bool override)
     {
-        return mSensorCovariance(idx1, idx2);
+        mOverrideParameters = override;
     }
 
-    void setSensorCovariance(int idx1, int idx2, double cov)
+    /* Use overridden adjustable parameter covariance matrix */
+    bool getOverrideParameterCovariance() const
     {
-        mSensorCovariance(idx1, idx2) = cov;
+        return mOverrideParameterCovariance;
+    }
+    void setOverrideParameterCovariance(bool override)
+    {
+        mOverrideParameterCovariance = override;
+    }
+
+    /* Parameter covariance matrix */
+    double getParameterCovariance(int idx1, int idx2) const
+    {
+        return mParameterCovariance(idx1, idx2);
+    }
+
+    void setParameterCovariance(int idx1, int idx2, double cov)
+    {
+        mParameterCovariance(idx1, idx2) = cov;
     }
 
 protected:
     std::string initializeFromString(const std::string& stateString);
+
+    size_t mStateVersion;
 
     csm::param::Type mAdjustableTypes[MAX_NUM_PARAMS];
 
@@ -123,9 +136,11 @@ protected:
 
     std::string mDatasetName;
 
-    bool mOverrideSensorCovariance;
+    bool mOverrideParameters;
 
-    math::linear::MatrixMxN<MAX_NUM_PARAMS, MAX_NUM_PARAMS> mSensorCovariance;
+    bool mOverrideParameterCovariance;
+
+    math::linear::MatrixMxN<MAX_NUM_PARAMS, MAX_NUM_PARAMS> mParameterCovariance;
 };
 }
 }

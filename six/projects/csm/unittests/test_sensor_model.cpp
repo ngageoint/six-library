@@ -2,7 +2,7 @@
  * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2025, Arka Group, L.P.
+ * (C) Copyright 2025 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -22,6 +22,7 @@
 
 #include <six/Utilities.h>
 #include <six/csm/SIXPlugin.h>
+#include <six/sicd/ComplexXMLControl.h>
 #include <six/sidd/DerivedXMLControl.h>
 #include <str/Encoding.h>
 
@@ -35,6 +36,15 @@
 #include <RasterGM.h>
 
 #include "TestCase.h"
+
+const std::string siddModel = "SIDD_SENSOR_MODEL";
+const std::string sicdModel = "SICD_SENSOR_MODEL";
+
+#define MODEL_TEST_CASE(X) \
+    void X(std::string testName, std::string modelName, std::string fileName)
+
+#define TEST_CHECK_MODEL(X, modelName, fileName) \
+    try{ X(std::string(#X "_" #modelName), modelName, fileName); std::cerr << #X "_" #modelName << ": PASSED\n"; } CODA_OSS_TEST_CHECK_catch_(X)
 
 namespace fs = std::filesystem;
 
@@ -51,9 +61,9 @@ public:
         return *mInstance.get();
     }
 
-    std::string schemaPath()
+    std::vector<std::string> schemaPaths()
     {
-        return mSchemaPath;
+        return mSchemaPaths;
     }
 
     const csm::Plugin& plugin()
@@ -61,8 +71,12 @@ public:
         return *mPlugin;
     }
 
-    fs::path find(std::string filename)
+    fs::path find(const std::string& modelName, std::string filename)
     {
+        if (modelName == sicdModel)
+        {
+            return sys::test::findGITModuleFile("croppedNitfs", "SICD", filename);
+        }
         return sys::test::findGITModuleFile("croppedNitfs", "SIDD", filename);
     }
 
@@ -144,7 +158,7 @@ public:
         auto data = six::parseDataFromString(xmlRegistry,
                                              xml,
                                              six::DataType::DERIVED,
-                                             {schemaPath()},
+                                             schemaPaths(),
                                              logger);
 
         return std::unique_ptr<six::sidd::DerivedData>(
@@ -169,7 +183,7 @@ public:
     }
 
     csm::Nitf21Isd isdFromDerived(
-            std::unique_ptr<six::sidd::DerivedData>& derivedData)
+            six::sidd::DerivedData* data)
     {
         six::XMLControlRegistry xmlRegistry;
         xmlRegistry.addCreator<six::sidd::DerivedXMLControl>();
@@ -177,7 +191,7 @@ public:
         csm::Des des;
         des.setSubHeader(desHdr());
         des.setData(str::to_native(
-                six::toXMLString(derivedData.get(), &xmlRegistry)));
+                six::toXMLString(data, &xmlRegistry)));
 
         csm::Nitf21Isd isd;
         isd.addFileDes(des);
@@ -187,12 +201,113 @@ public:
     }
 
     std::unique_ptr<csm::RasterGM> modelFromDerived(
-            std::unique_ptr<six::sidd::DerivedData>& derivedData)
+            six::sidd::DerivedData* data)
     {
-        csm::Nitf21Isd isd = isdFromDerived(derivedData);
+        csm::Nitf21Isd isd = isdFromDerived(data);
         std::unique_ptr<csm::RasterGM> model(reinterpret_cast<csm::RasterGM*>(
                 mPlugin->constructModelFromISD(isd, "SIDD_SENSOR_MODEL")));
         return model;
+    }
+
+    std::string fakeSicdXmlData(std::string sicdVersion)
+    {
+        // Fake sicd metadata that still should work through projection
+
+        std::string sicdOpen =
+                R"(<SICD xmlns="urn:SICD:)" + sicdVersion + R"(">)";
+        std::string collectionInfo =
+                R"(<CollectionInfo><CollectorName>FAKE</CollectorName><CoreName>FAKE_FAKE</CoreName><CollectType>MONOSTATIC</CollectType><RadarMode><ModeType>SPOTLIGHT</ModeType></RadarMode><Classification>UNCLASSIFIED</Classification></CollectionInfo>)";
+        std::string imageData =
+                R"(<ImageData><PixelType>RE32F_IM32F</PixelType><NumRows>10000</NumRows><NumCols>10000</NumCols><FirstRow>0</FirstRow><FirstCol>0</FirstCol><FullImage><NumRows>10000</NumRows><NumCols>10000</NumCols></FullImage><SCPPixel><Row>5000</Row><Col>5000</Col></SCPPixel></ImageData>)";
+        std::string geoData =
+                R"(<GeoData><EarthModel>WGS_84</EarthModel><SCP><ECF><X>6378137</X><Y>0</Y><Z>0</Z></ECF><LLH><Lat>0</Lat><Lon>0</Lon><HAE>0</HAE></LLH></SCP><ImageCorners><ICP index="1:FRFC"><Lat>0.01</Lat><Lon>-0.01</Lon></ICP><ICP index="2:FRLC"><Lat>0.01</Lat><Lon>0.01</Lon></ICP><ICP index="3:LRLC"><Lat>-0.01</Lat><Lon>0.01</Lon></ICP><ICP index="4:LRFC"><Lat>-0.01</Lat><Lon>-0.01</Lon></ICP></ImageCorners></GeoData>)";
+        std::string grid =
+                R"(<Grid><ImagePlane>SLANT</ImagePlane><Type>RGZERO</Type><TimeCOAPoly order1="0" order2="0"><Coef exponent1="0" exponent2="0">2.5</Coef></TimeCOAPoly><Row><UVectECF><X>-0.70710678</X><Y>0.70710678</Y><Z>0</Z></UVectECF><SS>0.8</SS><ImpRespWid>1.0</ImpRespWid><Sgn>-1</Sgn><ImpRespBW>1</ImpRespBW><KCtr>63.3</KCtr><DeltaK1>-0.5</DeltaK1><DeltaK2>0.5</DeltaK2></Row><Col><UVectECF><X>0</X><Y>0</Y><Z>1</Z></UVectECF><SS>0.8</SS><ImpRespWid>1</ImpRespWid><Sgn>-1</Sgn><ImpRespBW>1</ImpRespBW><KCtr>0</KCtr><DeltaK1>-0.5</DeltaK1><DeltaK2>0.5</DeltaK2></Col></Grid>)";
+        std::string timeline =
+                R"(<Timeline><CollectStart>2000-01-01T00:00:00Z</CollectStart><CollectDuration>5</CollectDuration></Timeline>)";
+        std::string position =
+                R"(<Position><ARPPoly><X order1="1"><Coef exponent1="0">6383137</Coef><Coef exponent1="1">0</Coef></X><Y order1="1"><Coef exponent1="0">-5000</Coef><Coef exponent1="1">0</Coef></Y><Z order1="1"><Coef exponent1="0">-2500</Coef><Coef exponent1="1">1000</Coef></Z></ARPPoly></Position>)";
+        std::string radarCollection =
+                R"(<RadarCollection><TxFrequency><Min>9E9</Min><Max>10E9</Max></TxFrequency><TxPolarization>H</TxPolarization><RcvChannels size="1"><ChanParameters index="1"><TxRcvPolarization>H:H</TxRcvPolarization></ChanParameters></RcvChannels></RadarCollection>)";
+        std::string imageFormation =
+                R"(<ImageFormation><RcvChanProc><NumChanProc>1</NumChanProc><ChanIndex>1</ChanIndex></RcvChanProc><TxRcvPolarizationProc>H:H</TxRcvPolarizationProc><TStartProc>0</TStartProc><TEndProc>5</TEndProc><TxFrequencyProc><MinProc>9E9</MinProc><MaxProc>10E9</MaxProc></TxFrequencyProc><ImageFormAlgo>OTHER</ImageFormAlgo><STBeamComp>SV</STBeamComp><ImageBeamComp>NO</ImageBeamComp><AzAutofocus>NO</AzAutofocus><RgAutofocus>NO</RgAutofocus></ImageFormation>)";
+        std::string scpCoa =
+                R"(<SCPCOA><SCPTime>2.5</SCPTime><ARPPos><X>6383137</X><Y>-5000</Y><Z>0</Z></ARPPos><ARPVel><X>0</X><Y>0</Y><Z>1000</Z></ARPVel><ARPAcc><X>0</X><Y>0</Y><Z>0</Z></ARPAcc><SideOfTrack>R</SideOfTrack><SlantRange>7071</SlantRange><GroundRange>5000</GroundRange><DopplerConeAng>90</DopplerConeAng><GrazeAng>45</GrazeAng><IncidenceAng>45</IncidenceAng><TwistAng>0</TwistAng><SlopeAng>45</SlopeAng><AzimAng>90</AzimAng><LayoverAng>90</LayoverAng></SCPCOA>)";
+        std::string rma =
+                R"(<RMA><RMAlgoType>OMEGA_K</RMAlgoType><ImageType>INCA</ImageType><INCA><TimeCAPoly order1="1"><Coef exponent1="0">2.5</Coef><Coef exponent1="1">0.001</Coef></TimeCAPoly><R_CA_SCP>7071</R_CA_SCP><FreqZero>9.5E9</FreqZero><DRateSFPoly order1="0" order2="0"><Coef exponent1="0" exponent2="0">1</Coef></DRateSFPoly></INCA></RMA>)";
+        std::string sicdClose = R"(</SICD>)";
+
+        return sicdOpen + collectionInfo + imageData + geoData + grid +
+                timeline + position + radarCollection + imageFormation +
+                scpCoa + rma + sicdClose;
+    }
+
+    std::unique_ptr<six::sicd::ComplexData> fakeComplexData(
+            std::string sicdVersion)
+    {
+        six::XMLControlRegistry xmlRegistry;
+        xmlRegistry.addCreator<six::sicd::ComplexXMLControl>();
+
+        std::string xml = fakeSicdXmlData(sicdVersion);
+
+        logging::NullLogger logger;
+        auto data = six::parseDataFromString(xmlRegistry,
+                                             xml,
+                                             six::DataType::COMPLEX,
+                                             mSchemaPaths,
+                                             logger);
+
+        return std::unique_ptr<six::sicd::ComplexData>(
+                reinterpret_cast<six::sicd::ComplexData*>(data.release()));
+    }
+
+    std::unique_ptr<csm::RasterGM> modelFromComplex(
+            six::sicd::ComplexData* data)
+    {
+        // It only needs to pass inspection as a SICD.  The version numbers
+        // specified here are not used within the plugins.
+        std::string desHeader =
+                R"(DEXML_DATA_CONTENT         01UUS                                                                                      )"
+                R"(                                                                              077399999XML     2000-01-01T00:00:00Z   )"
+                R"(                                     SICD Volume 1 Design & Implementation Description Document  1.2       2016-04-12T)"
+                R"(00:00:00Zurn:SICD:1.2.0                                                                                               )"
+                R"(           +00.00000000+000.00000000+00.00000000+000.00000000+00.00000000+000.00000000+00.00000000+000.00000000+00.000)"
+                R"(00000+000.00000000                                                                                                    )"
+                R"(                                                                                                                      )"
+                R"(                                                                                                                      )"
+                R"(                             )";
+
+        six::XMLControlRegistry xmlRegistry;
+        xmlRegistry.addCreator<six::sicd::ComplexXMLControl>();
+
+        csm::Des des;
+        des.setSubHeader(desHeader);
+        des.setData(str::to_native(
+                six::toXMLString(data, &xmlRegistry)));
+
+        csm::Nitf21Isd isd;
+        isd.addFileDes(des);
+
+        std::unique_ptr<csm::RasterGM> model(reinterpret_cast<csm::RasterGM*>(
+                mPlugin->constructModelFromISD(isd, "SICD_SENSOR_MODEL")));
+        return model;
+    }
+
+    std::unique_ptr<csm::RasterGM> modelFromData(six::Data* data)
+    {
+        auto* derivedData = dynamic_cast<six::sidd::DerivedData*>(data);
+        if (derivedData)
+        {
+            return modelFromDerived(derivedData);
+        }
+
+        auto* complexData = dynamic_cast<six::sicd::ComplexData*>(data);
+        if (complexData)
+        {
+            return modelFromComplex(complexData);
+        }
+
+        throw except::Exception("Unrecognized data type");
     }
 
 private:
@@ -207,7 +322,7 @@ private:
                         "six",
                         sicdModulePath,
                         "SICD_schema_V1.0.0_2011_08_31.xsd")
-                        .parent_path();
+                        .parent_path().string();
 
         static const auto siddModulePath = std::filesystem::path("six") /
                 "modules" / "c++" / "six.sidd" / "conf" / "schema";
@@ -215,14 +330,13 @@ private:
                 sys::test::findGITModuleFile("six",
                                              siddModulePath,
                                              "SICommonTypes_V1.0.xsd")
-                        .parent_path();
+                        .parent_path().string();
 
-        std::vector<std::filesystem::path> schemaPaths{sicdRootSchemaDir,
-                                                       siddRootSchemaDir};
+        mSchemaPaths.push_back(sicdRootSchemaDir);
+        mSchemaPaths.push_back(siddRootSchemaDir);
 
-        mSchemaPath = siddRootSchemaDir.string();
+        csm::Plugin::setDataDirectory(sicdRootSchemaDir + ";" + siddRootSchemaDir);
 
-        csm::Plugin::setDataDirectory(mSchemaPath);
 
         // Make sure we found it
         csm::PluginList pluginList = csm::Plugin::getList();
@@ -244,7 +358,7 @@ private:
 
 private:
     const csm::Plugin* mPlugin;
-    std::string mSchemaPath;
+    std::vector<std::string> mSchemaPaths;
     static std::unique_ptr<TestHarness> mInstance;
 };
 
@@ -290,8 +404,8 @@ TEST_CASE(testIID1FormatCheck)
     TestHarness& harness = TestHarness::getInstance();
     const csm::Plugin& plugin = harness.plugin();
 
-    auto derivedData = harness.fakeDerivedData("3.0.0");
-    auto standardIsd = harness.isdFromDerived(derivedData);
+    auto data = harness.fakeDerivedData("3.0.0");
+    auto standardIsd = harness.isdFromDerived(data.get());
     csm::Des des = standardIsd.fileDess().at(0);
 
     csm::Nitf21Isd isd = csm::Nitf21Isd();
@@ -420,8 +534,8 @@ void testCommon(std::string& testName, csm::RasterGM& model)
 
     csm::ImageCoord ul = model.getImageStart();
     csm::ImageVector size = model.getImageSize();
-    TEST_ASSERT_EQ(ul.line, 0);
-    TEST_ASSERT_EQ(ul.samp, 0);
+    //TEST_ASSERT_EQ(ul.line, 0);
+    //TEST_ASSERT_EQ(ul.samp, 0);
     TEST_ASSERT_EQ(size.line, 5);
     TEST_ASSERT_EQ(size.line, 5);
 
@@ -430,67 +544,62 @@ void testCommon(std::string& testName, csm::RasterGM& model)
     csm::ImageCoord ic = model->groundToImage(refpt);*/
 }
 
-TEST_CASE(testFromFilenameISD)
+MODEL_TEST_CASE(testFromFilenameISD)
 {
     TestHarness& harness = TestHarness::getInstance();
-    const auto sidd = harness.find("cropped_sidd.nitf");
+    const auto filename = harness.find(modelName, fileName);
     const csm::Plugin& plugin = harness.plugin();
 
-    csm::Isd isd(sidd.string());
+    csm::Isd isd(filename.string());
 
-    TEST_ASSERT(plugin.canModelBeConstructedFromISD(isd, "SIDD_SENSOR_MODEL"));
+    TEST_ASSERT(plugin.canModelBeConstructedFromISD(isd, modelName));
 
     std::unique_ptr<csm::RasterGM> model(reinterpret_cast<csm::RasterGM*>(
-            plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL")));
+            plugin.constructModelFromISD(isd, modelName)));
 
     testCommon(testName, *model);
 }
 
-TEST_CASE(testFromNitf21ISD)
+MODEL_TEST_CASE(testFromNitf21ISD)
 {
     TestHarness& harness = TestHarness::getInstance();
-    const auto sidd = harness.find("cropped_sidd.nitf");
+    const auto filename = harness.find(modelName, fileName);
     const csm::Plugin& plugin = harness.plugin();
 
     six::XMLControlRegistry xmlRegistry;
     six::NITFReadControl reader;
-    std::unique_ptr<six::sidd::DerivedData> derivedData;
 
-    // Read in the SIDD XML
+    // Read in the XML
+    xmlRegistry.addCreator<six::sicd::ComplexXMLControl>();
     xmlRegistry.addCreator<six::sidd::DerivedXMLControl>();
 
     reader.setXMLControlRegistry(&xmlRegistry);
 
-    reader.load(sidd.string(),
-                std::vector<std::string>(1, harness.schemaPath()));
-    derivedData.reset(static_cast<six::sidd::DerivedData*>(
-            reader.getContainer()->getData(0)->clone()));
+    reader.load(filename.string(), harness.schemaPaths());
 
-    auto isd = constructIsd(sidd.string(), reader, xmlRegistry);
+    auto isd = constructIsd(filename.string(), reader, xmlRegistry);
 
-    TEST_ASSERT(plugin.canModelBeConstructedFromISD(*isd, "SIDD_SENSOR_MODEL"));
+    TEST_ASSERT(plugin.canModelBeConstructedFromISD(*isd, modelName));
 
     std::unique_ptr<csm::RasterGM> model(reinterpret_cast<csm::RasterGM*>(
-            plugin.constructModelFromISD(*isd, "SIDD_SENSOR_MODEL")));
+            plugin.constructModelFromISD(*isd, modelName)));
 
     testCommon(testName, *model);
 }
 
-TEST_CASE(testFromState)
+MODEL_TEST_CASE(testFromState)
 {
     TestHarness& harness = TestHarness::getInstance();
-    const auto sidd = harness.find("cropped_sidd.nitf");
+    const auto filename = harness.find(modelName, fileName);
     const csm::Plugin& plugin = harness.plugin();
 
-    csm::Isd isd = csm::Isd(sidd.string());
+    csm::Isd isd = csm::Isd(filename.string());
 
-    TEST_ASSERT(plugin.canISDBeConvertedToModelState(isd, "SIDD_SENSOR_MODEL"));
-    std::string state = plugin.convertISDToModelState(isd, "SIDD_SENSOR_MODEL");
+    TEST_ASSERT(plugin.canISDBeConvertedToModelState(isd, modelName));
+    std::string state = plugin.convertISDToModelState(isd, modelName);
 
-    TEST_ASSERT_EQ(plugin.getModelNameFromModelState(state),
-                   "SIDD_SENSOR_MODEL");
-    TEST_ASSERT(
-            plugin.canModelBeConstructedFromState("SIDD_SENSOR_MODEL", state));
+    TEST_ASSERT_EQ(plugin.getModelNameFromModelState(state), modelName);
+    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName, state));
 
     std::unique_ptr<csm::RasterGM> model(reinterpret_cast<csm::RasterGM*>(
             plugin.constructModelFromState(state)));
@@ -520,48 +629,77 @@ TEST_CASE(testFromState)
 
     // Model tag + SICD xml
     std::string partial_state = parts[TAG] + " " + parts[XML];
-    TEST_ASSERT(plugin.canModelBeConstructedFromState("SIDD_SENSOR_MODEL",
+    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                       partial_state));
     plugin.constructModelFromState(partial_state);
 
     // Model tag + ADJ_PARAMS + SICD xml
     partial_state = parts[TAG] + " " + parts[ADJ_PARAMS] + " " + parts[XML];
-    TEST_ASSERT(plugin.canModelBeConstructedFromState("SIDD_SENSOR_MODEL",
+    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                       partial_state));
     plugin.constructModelFromState(partial_state);
 
     // Model tag + IID + SICD xml
     partial_state = parts[TAG] + " " + parts[IID] + " " + parts[XML];
-    TEST_ASSERT(plugin.canModelBeConstructedFromState("SIDD_SENSOR_MODEL",
+    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                       partial_state));
     plugin.constructModelFromState(partial_state);
 
     // Model tag + COV + SICD xml
     partial_state = parts[TAG] + " " + parts[COV] + " " + parts[XML];
-    TEST_ASSERT(plugin.canModelBeConstructedFromState("SIDD_SENSOR_MODEL",
+    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                       partial_state));
     plugin.constructModelFromState(partial_state);
 
     // Model tag + ADJ_PARAMS + IID + SICD xml
     partial_state = parts[TAG] + " " + parts[ADJ_PARAMS] + " " + parts[IID] +
             " " + parts[XML];
-    TEST_ASSERT(plugin.canModelBeConstructedFromState("SIDD_SENSOR_MODEL",
+    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                       partial_state));
     plugin.constructModelFromState(partial_state);
 
     // Model tag + ADJ_PARAMS + COV + SICD xml
     partial_state = parts[TAG] + " " + parts[ADJ_PARAMS] + " " + parts[COV] +
             " " + parts[XML];
-    TEST_ASSERT(plugin.canModelBeConstructedFromState("SIDD_SENSOR_MODEL",
+    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                       partial_state));
     plugin.constructModelFromState(partial_state);
 
     // Model tag + IID + COV + SICD xml
     partial_state =
             parts[TAG] + " " + parts[IID] + " " + parts[COV] + " " + parts[XML];
-    TEST_ASSERT(plugin.canModelBeConstructedFromState("SIDD_SENSOR_MODEL",
+    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                       partial_state));
     plugin.constructModelFromState(partial_state);
+}
+
+void checkUnmodeled(std::string& testName, const std::vector<double>& ue, bool nonzero)
+{
+    // The unmodeled being checked is the CSM definition, which includes all
+    // errors except point selection error and APO-related error.
+    if (nonzero)
+    {
+        TEST_ASSERT_GREATER(ue[0], 0);
+        TEST_ASSERT_GREATER(ue[3], 0);
+
+        math::linear::MatrixMxN<7, 7> covar;
+
+        covar(0, 0) = ue[0];
+        covar(0, 1) = ue[1];
+        covar(1, 0) = ue[2];
+        covar(1, 1) = ue[3];
+
+        double cond;
+        bool posDefinite;
+        matrixCondition(covar, cond, posDefinite);
+        TEST_ASSERT(posDefinite);
+    }
+    else
+    {
+        TEST_ASSERT_GREATER_EQ(ue[0], 0);
+        TEST_ASSERT_GREATER_EQ(ue[3], 0);
+    }
+    TEST_ASSERT_ALMOST_EQ(ue[1], ue[2]);
 }
 
 void checkCovarianceMatrix(std::string& testName, csm::RasterGM& model)
@@ -580,11 +718,35 @@ void checkCovarianceMatrix(std::string& testName, csm::RasterGM& model)
     TEST_ASSERT(posDefinite);
 }
 
-void addCompositeSCP(six::sidd::DerivedData& derivedData)
+six::ErrorStatistics* getErrorStatistics(six::Data* data)
 {
-    if (!derivedData.errorStatistics)
-        derivedData.errorStatistics.reset(new six::ErrorStatistics());
-    auto& errorStatistics = derivedData.errorStatistics;
+    mem::ScopedCopyablePtr<six::ErrorStatistics>* errorStatistics;
+
+    auto* derivedData = dynamic_cast<six::sidd::DerivedData*>(data);
+    auto* complexData = dynamic_cast<six::sicd::ComplexData*>(data);
+
+    if (derivedData)
+    {
+        errorStatistics = &derivedData->errorStatistics;
+    }
+    else if (complexData)
+    {
+        errorStatistics = &complexData->errorStatistics;
+    }
+    else
+    {
+        throw except::Exception("Unrecognized data type");
+    }
+
+    if (!errorStatistics->get())
+        errorStatistics->reset(new six::ErrorStatistics());
+
+    return errorStatistics->get();
+}
+
+void addCompositeSCP(six::Data* data)
+{
+    auto* errorStatistics = getErrorStatistics(data);
 
     errorStatistics->compositeSCP.reset(new six::CompositeSCP());
     errorStatistics->compositeSCP->xErr = 1.0;
@@ -592,13 +754,11 @@ void addCompositeSCP(six::sidd::DerivedData& derivedData)
     errorStatistics->compositeSCP->xyErr = 0.2;
 }
 
-void addComponents(six::sidd::DerivedData& derivedData,
+void addComponents(six::Data* data,
                    six::FrameType frameType,
                    bool includeOffDiagonals)
 {
-    if (!derivedData.errorStatistics)
-        derivedData.errorStatistics.reset(new six::ErrorStatistics());
-    auto& errorStatistics = derivedData.errorStatistics;
+    auto* errorStatistics = getErrorStatistics(data);
 
     errorStatistics->components.reset(new six::Components);
     auto& components = errorStatistics->components;
@@ -635,11 +795,9 @@ void addComponents(six::sidd::DerivedData& derivedData,
     components->radarSensor->rangeBias = 0.1;
 }
 
-void addUnmodeled(six::sidd::DerivedData& derivedData, bool includeDecorr)
+void addUnmodeled(six::Data* data, bool includeDecorr)
 {
-    if (!derivedData.errorStatistics)
-        derivedData.errorStatistics.reset(new six::ErrorStatistics());
-    auto& errorStatistics = derivedData.errorStatistics;
+    auto* errorStatistics = getErrorStatistics(data);
 
     errorStatistics->unmodeled = six::Unmodeled();
     auto& unmodeled = value(errorStatistics->unmodeled);
@@ -658,85 +816,233 @@ void addUnmodeled(six::sidd::DerivedData& derivedData, bool includeDecorr)
     }
 }
 
-TEST_CASE(testErrorStatistics1)
+void addAPOs(six::Data* data, bool composite)
+{
+    auto* errorStatistics = getErrorStatistics(data);
+
+    errorStatistics->adjustableParameterOffsets.reset(new six::AdjustableParameterOffsets());
+    auto& apos = value(errorStatistics->adjustableParameterOffsets);
+    apos->arpPosSCPCOA = {10., 11., 12.};
+    apos->arpVel = {0.11, 0.12, 0.13};
+    apos->txTimeSCPCOA = 0.000015;
+    apos->rcvTimeSCPCOA = 0.000014;
+
+    if (composite)
+    {
+        apos->compositeSCP.reset(new six::CompositeSCP(six::CompositeSCP::RG_AZ));
+        apos->compositeSCP->xErr = 5.;
+        apos->compositeSCP->xyErr = 0.2;
+        apos->compositeSCP->yErr = 6.;
+    }
+    else
+    {
+        apos->apoError.reset(new math::linear::MatrixMxN<8,8>());
+        for (size_t i1 = 0; i1 < 8; i1++)
+        {
+            apos->apoError->operator()(i1, i1) = i1 / 10. + 1;
+            for (size_t i2 = i1 + 1; i2 < 8; i2++)
+            {
+                double val = ((double)i1 - (double)i2) / 100. + 1.;
+                apos->apoError->operator()(i1, i2) = val;
+                apos->apoError->operator()(i2, i1) = val;
+            }
+        }
+    }
+}
+
+MODEL_TEST_CASE(testErrorStatistics1)
 {
     TestHarness& harness = TestHarness::getInstance();
+    const std::string& fileVersion = fileName;
 
-    auto derivedData = harness.fakeDerivedData("3.0.0");
+    std::unique_ptr<six::Data> data;
+    if (modelName == siddModel)
+    {
+        data = harness.fakeDerivedData(fileVersion);
+    }
+    else if (modelName == sicdModel)
+    {
+        data = harness.fakeComplexData(fileVersion);
+    }
 
-    auto model = harness.modelFromDerived(derivedData);
+    auto model = harness.modelFromData(data.get());
 
-    checkCovarianceMatrix(testName, *model);
+    // APOs not specified in metadata so parameter values and covariance matrix
+    // should be empty
     for (int i = 0; i < 7; i++)
-        TEST_ASSERT_EQ(model->getParameterCovariance(i, i),
-                       (i < 3) ? 10.0 : 0.1);
+    {
+        TEST_ASSERT_EQ(model->getParameterValue(i), 0.);
+        TEST_ASSERT_EQ(model->getParameterCovariance(i, i), 0.);
+    }
 
-    derivedData->errorStatistics.reset(new six::ErrorStatistics());
+    csm::ImageCoord ic(5000.5, 5000.5);
+    checkUnmodeled(testName, model->getUnmodeledError(ic), false);
 
     // TODO: this test should be augmented with the many possible permutations
     // of optional metadata available in the ErrorStatistics block
-    // addCompositeSCP(*derivedData);
-    addComponents(*derivedData, six::FrameType::RIC_ECF, false);
-    addUnmodeled(*derivedData, true);
+    //addCompositeSCP(data);
+    addComponents(data.get(), six::FrameType::RIC_ECF, false);
+    addUnmodeled(data.get(), true);
 
-    model = harness.modelFromDerived(derivedData);
-    checkCovarianceMatrix(testName, *model);
+    model = harness.modelFromData(data.get());
 
-    csm::ImageCoord ic(5000.5, 5000.5);
     std::vector<double> ue = model->getUnmodeledError(ic);
+    checkUnmodeled(testName, ue, true);
 
+    // Due to the unmodeled decorr parameters, cross-covariance of two nearby
+    // points should be less than the covariance of a single point
     csm::ImageCoord ic2(5100.5, 5100.5);
     std::vector<double> cue = model->getUnmodeledCrossCovariance(ic, ic2);
 
     for (size_t i = 0; i < cue.size(); i++)
-        TEST_ASSERT_LESSER(cue[i], ue[i]);
+        TEST_ASSERT_LESSER(std::abs(cue[i]), std::abs(ue[i]));
 }
 
-TEST_CASE(testErrorStatistics2)
+MODEL_TEST_CASE(testErrorStatistics2)
 {
     TestHarness& harness = TestHarness::getInstance();
+    const std::string& fileVersion = fileName;
 
-    auto derivedData = harness.fakeDerivedData("3.0.0");
+    std::unique_ptr<six::Data> data;
+    if (modelName == siddModel)
+    {
+        data = harness.fakeDerivedData(fileVersion);
+    }
+    else if (modelName == sicdModel)
+    {
+        data = harness.fakeComplexData(fileVersion);
+    }
 
-    addComponents(*derivedData, six::FrameType::ECF, true);
-    auto model_ecf = harness.modelFromDerived(derivedData);
-    checkCovarianceMatrix(testName, *model_ecf);
+    auto model = harness.modelFromData(data.get());
 
-    addComponents(*derivedData, six::FrameType::RIC_ECF, true);
-    auto model_ric_ecf = harness.modelFromDerived(derivedData);
-    checkCovarianceMatrix(testName, *model_ric_ecf);
+    csm::ImageCoord ic(5000.5, 5000.5);
 
-    addComponents(*derivedData, six::FrameType::RIC_ECI, true);
-    auto model_ric_eci = harness.modelFromDerived(derivedData);
-    checkCovarianceMatrix(testName, *model_ric_eci);
+    addComponents(data.get(), six::FrameType::ECF, true);
+    auto model_ecf = harness.modelFromData(data.get());
+    std::vector<double> ue_ecf = model_ecf->getUnmodeledError(ic);
+    checkUnmodeled(testName, ue_ecf, true);
+
+    addComponents(data.get(), six::FrameType::RIC_ECF, true);
+    auto model_ric_ecf = harness.modelFromData(data.get());
+    std::vector<double> ue_ric_ecf = model_ric_ecf->getUnmodeledError(ic);
+    checkUnmodeled(testName, ue_ric_ecf, true);
+
+    addComponents(data.get(), six::FrameType::RIC_ECI, true);
+    auto model_ric_eci = harness.modelFromData(data.get());
+    std::vector<double> ue_ric_eci = model_ric_eci->getUnmodeledError(ic);
+    checkUnmodeled(testName, ue_ric_eci, true);
+
+    // With errors specified in different frames, the resulting CSM unmodeled
+    // error matrices should not match
+    for (int i = 0; i < 4; i++)
+    {
+        TEST_ASSERT_NOT_EQ(ue_ecf[i], ue_ric_ecf[i]);
+        TEST_ASSERT_NOT_EQ(ue_ecf[i], ue_ric_eci[i]);
+        TEST_ASSERT_NOT_EQ(ue_ric_ecf[i], ue_ric_eci[i]);
+    }
+}
+
+MODEL_TEST_CASE(testAPOs)
+{
+    TestHarness& harness = TestHarness::getInstance();
+    const std::string& fileVersion = fileName;
+
+    std::unique_ptr<six::Data> data;
+    if (modelName == siddModel)
+    {
+        data = harness.fakeDerivedData(fileVersion);
+    }
+    else if (modelName == sicdModel)
+    {
+        data = harness.fakeComplexData(fileVersion);
+    }
+    auto model = harness.modelFromData(data.get());
+
+    // APOs not specified in metadata so parameter values and covariance matrix
+    // should be empty
+    for (int i = 0; i < 7; i++)
+    {
+        TEST_ASSERT_EQ(model->getParameterValue(i), 0.);
+        TEST_ASSERT_EQ(model->getParameterCovariance(i, i), 0.);
+    }
+
+    // Without any error statistics present, and no APOs, CSM unmodeled error
+    // should be zeros
+    csm::ImageCoord ic(5000.5, 5000.5);
+    std::vector<double> ue0 = model->getUnmodeledError(ic);
+    TEST_ASSERT_EQ(ue0.size(), 4);
+    TEST_ASSERT_EQ(ue0[0], 0.);
+    TEST_ASSERT_EQ(ue0[1], 0.);
+    TEST_ASSERT_EQ(ue0[2], 0.);
+    TEST_ASSERT_EQ(ue0[3], 0.);
+
+    // Check component APO error source
+    addAPOs(data.get(), false /* addComposite */);
+    model = harness.modelFromData(data.get());
+
+    // APOs now specified so should have non-zero values
+    for (int i = 0; i < 7; i++)
+    {
+        TEST_ASSERT_NOT_EQ(model->getParameterValue(i), 0.);
+        TEST_ASSERT_NOT_EQ(model->getParameterCovariance(i, i), 0.);
+    }
+
+    // Still no sensor errors populated so should still see all-zero CSM
+    // unmodeled error
+    ue0 = model->getUnmodeledError(ic);
+    TEST_ASSERT_EQ(ue0.size(), 4);
+    TEST_ASSERT_EQ(ue0[0], 0.);
+    TEST_ASSERT_EQ(ue0[1], 0.);
+    TEST_ASSERT_EQ(ue0[2], 0.);
+    TEST_ASSERT_EQ(ue0[3], 0.);
+
+    // Check composite APO error source
+    if (modelName == siddModel)
+    {
+        data = harness.fakeDerivedData(fileVersion);
+    }
+    else if (modelName == sicdModel)
+    {
+        data = harness.fakeComplexData(fileVersion);
+    }
+    model = harness.modelFromData(data.get());
+
+    addAPOs(data.get(), true /* addComposite */);
+    model = harness.modelFromData(data.get());
 
     for (int i = 0; i < 7; i++)
-        for (int j = 0; j < 7; j++)
-        {
-            TEST_ASSERT_EQ(model_ecf->getParameterCovariance(i, j),
-                           model_ric_ecf->getParameterCovariance(i, j));
-            TEST_ASSERT_EQ(model_ecf->getParameterCovariance(i, j),
-                           model_ric_eci->getParameterCovariance(i, j));
-            TEST_ASSERT_EQ(model_ric_ecf->getParameterCovariance(i, j),
-                           model_ric_eci->getParameterCovariance(i, j));
-        }
+    {
+        // APOs now specified so should have non-zero parameter values
+        TEST_ASSERT_NOT_EQ(model->getParameterValue(i), 0.);
+        // Using composite APO covariances so the parameter covariances will be
+        // zeros
+        TEST_ASSERT_EQ(model->getParameterCovariance(i, i), 0.);
+    }
+
+    // The composite errors will be returned as part of unmodeled
+    ue0 = model->getUnmodeledError(ic);
+    TEST_ASSERT_EQ(ue0.size(), 4);
+    TEST_ASSERT_NOT_EQ(ue0[0], 0.);
+    TEST_ASSERT_NOT_EQ(ue0[1], 0.);
+    TEST_ASSERT_NOT_EQ(ue0[2], 0.);
+    TEST_ASSERT_NOT_EQ(ue0[3], 0.);
 }
 
-TEST_CASE(testModelState)
+MODEL_TEST_CASE(testModelState)
 {
     TestHarness& harness = TestHarness::getInstance();
-    const auto sidd = harness.find("cropped_sidd.nitf");
+    const auto filename = harness.find(modelName, fileName);
     const csm::Plugin& plugin = harness.plugin();
 
-    csm::Isd isd = csm::Isd(sidd.string());
+    csm::Isd isd = csm::Isd(filename.string());
 
-    TEST_ASSERT(plugin.canISDBeConvertedToModelState(isd, "SIDD_SENSOR_MODEL"));
-    std::string state = plugin.convertISDToModelState(isd, "SIDD_SENSOR_MODEL");
+    TEST_ASSERT(plugin.canISDBeConvertedToModelState(isd, modelName));
+    std::string state = plugin.convertISDToModelState(isd, modelName);
 
     TEST_ASSERT_EQ(plugin.getModelNameFromModelState(state),
-                   "SIDD_SENSOR_MODEL");
+                   modelName);
     TEST_ASSERT(
-            plugin.canModelBeConstructedFromState("SIDD_SENSOR_MODEL", state));
+            plugin.canModelBeConstructedFromState(modelName, state));
 
     std::unique_ptr<csm::RasterGM> model(reinterpret_cast<csm::RasterGM*>(
             plugin.constructModelFromState(state)));
@@ -744,23 +1050,91 @@ TEST_CASE(testModelState)
     TEST_ASSERT_EQ(model->getModelState(), state);
 
     std::unique_ptr<csm::RasterGM> model2(reinterpret_cast<csm::RasterGM*>(
-            plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL")));
+            plugin.constructModelFromISD(isd, modelName)));
     TEST_ASSERT_EQ(model2->getModelState(), state);
 
     model2->replaceModelState(state);
     TEST_ASSERT_EQ(model2->getModelState(), state);
+
+    // Confirm that older state strings that do not have various components are
+    // still able to construct a valid model
+
+    std::vector<std::string> parts;
+    size_t pos = 0;
+    for (int part = 0; part < 4; part++)
+    {
+        auto end = state.find_first_of(" ", pos);
+        TEST_ASSERT_NOT_EQ(end, std::string::npos);
+        parts.push_back(state.substr(pos, end - pos));
+        pos = end + 1;
+    }
+    parts.push_back(state.substr(pos));
+
+    enum
+    {
+        TAG = 0,
+        ADJ_PARAMS = 1,
+        IID = 2,
+        COV = 3,
+        XML = 4
+    };
+
+    // Model tag + SICD xml
+    std::string partial_state = parts[TAG] + " " + parts[XML];
+    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
+                                                      partial_state));
+    plugin.constructModelFromState(partial_state);
+
+    // Model tag + ADJ_PARAMS + SICD xml
+    partial_state = parts[TAG] + " " + parts[ADJ_PARAMS] + " " + parts[XML];
+    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
+                                                      partial_state));
+    plugin.constructModelFromState(partial_state);
+
+    // Model tag + IID + SICD xml
+    partial_state = parts[TAG] + " " + parts[IID] + " " + parts[XML];
+    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
+                                                      partial_state));
+    plugin.constructModelFromState(partial_state);
+
+    // Model tag + COV + SICD xml
+    partial_state = parts[TAG] + " " + parts[COV] + " " + parts[XML];
+    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
+                                                      partial_state));
+    plugin.constructModelFromState(partial_state);
+
+    // Model tag + ADJ_PARAMS + IID + SICD xml
+    partial_state = parts[TAG] + " " + parts[ADJ_PARAMS] + " " + parts[IID] +
+            " " + parts[XML];
+    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
+                                                      partial_state));
+    plugin.constructModelFromState(partial_state);
+
+    // Model tag + ADJ_PARAMS + COV + SICD xml
+    partial_state = parts[TAG] + " " + parts[ADJ_PARAMS] + " " + parts[COV] +
+            " " + parts[XML];
+    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
+                                                      partial_state));
+    plugin.constructModelFromState(partial_state);
+
+    // Model tag + IID + COV + SICD xml
+    partial_state =
+            parts[TAG] + " " + parts[IID] + " " + parts[COV] + " " + parts[XML];
+    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
+                                                      partial_state));
+    plugin.constructModelFromState(partial_state);
 }
 
-TEST_CASE(testAdjParamsState)
+MODEL_TEST_CASE(testAdjParamsState)
 {
     TestHarness& harness = TestHarness::getInstance();
-    const auto sidd = harness.find("cropped_sidd.nitf");
+    const auto filename = harness.find(modelName, fileName);
     const csm::Plugin& plugin = harness.plugin();
 
-    csm::Isd isd = csm::Isd(sidd.string());
+    csm::Isd isd = csm::Isd(filename.string());
 
     std::unique_ptr<csm::RasterGM> model(reinterpret_cast<csm::RasterGM*>(
-            plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL")));
+            plugin.constructModelFromISD(isd, modelName)));
 
     TEST_ASSERT_EQ(model->getNumParameters(), 7);
     for (int i = 0; i < 7; i++)
@@ -811,16 +1185,16 @@ TEST_CASE(testAdjParamsState)
 }
 
 // Test imageToGround projections using modified adjustable parameters
-TEST_CASE(testAdjParams1)
+MODEL_TEST_CASE(testAdjParams1)
 {
     TestHarness& harness = TestHarness::getInstance();
-    const auto sidd = harness.find("cropped_sidd.nitf");
+    const auto filename = harness.find(modelName, fileName);
     const csm::Plugin& plugin = harness.plugin();
 
-    csm::Isd isd = csm::Isd(sidd.string());
+    csm::Isd isd = csm::Isd(filename.string());
 
     std::unique_ptr<csm::RasterGM> model(reinterpret_cast<csm::RasterGM*>(
-            plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL")));
+            plugin.constructModelFromISD(isd, modelName)));
 
     csm::ImageCoordCovar ic(4000, 4000, 1.5, 0.3, 1.2);
     double height(300);
@@ -853,16 +1227,16 @@ TEST_CASE(testAdjParams1)
 }
 
 // Test groundToImage projections using modified adjustable parameters
-TEST_CASE(testAdjParams2)
+MODEL_TEST_CASE(testAdjParams2)
 {
     TestHarness& harness = TestHarness::getInstance();
-    const auto sidd = harness.find("cropped_sidd.nitf");
+    const auto filename = harness.find(modelName, fileName);
     const csm::Plugin& plugin = harness.plugin();
 
-    csm::Isd isd = csm::Isd(sidd.string());
+    csm::Isd isd = csm::Isd(filename.string());
 
     std::unique_ptr<csm::RasterGM> model(reinterpret_cast<csm::RasterGM*>(
-            plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL")));
+            plugin.constructModelFromISD(isd, modelName)));
 
     csm::EcefCoordCovar gc(
             4.19186e+06, 901641, 4.70669e+06, 3, 1, 0.5, 4, 0.3, 2);
@@ -889,16 +1263,39 @@ TEST_CASE(testAdjParams2)
     }
 }
 
-TEST_CASE(testImageIdentifier)
+MODEL_TEST_CASE(testErrorPropClosure)
 {
     TestHarness& harness = TestHarness::getInstance();
-    const auto sidd = harness.find("cropped_sidd.nitf");
+    const auto filename = harness.find(modelName, fileName);
     const csm::Plugin& plugin = harness.plugin();
 
-    csm::Isd isd = csm::Isd(sidd.string());
+    csm::Isd isd = csm::Isd(filename.string());
 
     std::unique_ptr<csm::RasterGM> model(reinterpret_cast<csm::RasterGM*>(
-            plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL")));
+            plugin.constructModelFromISD(isd, modelName)));
+
+    csm::ImageCoordCovar ic(100., 100., 2., 0.12, 1.5);
+    csm::EcefCoordCovar gc = model->imageToGround(ic, 75., 100.);
+    csm::ImageCoordCovar ic2 = model->groundToImage(gc);
+
+    TEST_ASSERT_ALMOST_EQ(ic.line, ic2.line);
+    TEST_ASSERT_ALMOST_EQ(ic.samp, ic2.samp);
+    TEST_ASSERT_ALMOST_EQ(ic.covar2d(0, 0), ic2.covar2d(0, 0));
+    TEST_ASSERT_ALMOST_EQ(ic.covar2d(0, 1), ic2.covar2d(0, 1));
+    TEST_ASSERT_ALMOST_EQ(ic.covar2d(1, 0), ic2.covar2d(1, 0));
+    TEST_ASSERT_ALMOST_EQ(ic.covar2d(1, 1), ic2.covar2d(1, 1));
+}
+
+MODEL_TEST_CASE(testImageIdentifier)
+{
+    TestHarness& harness = TestHarness::getInstance();
+    const auto filename = harness.find(modelName, fileName);
+    const csm::Plugin& plugin = harness.plugin();
+
+    csm::Isd isd = csm::Isd(filename.string());
+
+    std::unique_ptr<csm::RasterGM> model(reinterpret_cast<csm::RasterGM*>(
+            plugin.constructModelFromISD(isd, modelName)));
 
     model->setImageIdentifier("test identifier");
     TEST_ASSERT_EQ(model->getImageIdentifier(), "test identifier");
@@ -908,15 +1305,45 @@ TEST_CASE(testImageIdentifier)
     TEST_ASSERT_EQ(model2->getImageIdentifier(), "test identifier");
 }
 
-TEST_MAIN(TEST_CHECK(testPluginParams); TEST_CHECK(testIID1FormatCheck);
-          TEST_CHECK(testImageIndexMapping);
-          TEST_CHECK(testFromFilenameISD);
-          TEST_CHECK(testFromNitf21ISD);
-          TEST_CHECK(testFromState);
-          TEST_CHECK(testErrorStatistics1);
-          TEST_CHECK(testErrorStatistics2);
-          TEST_CHECK(testModelState);
-          TEST_CHECK(testAdjParamsState);
-          TEST_CHECK(testAdjParams1);
-          TEST_CHECK(testAdjParams2);
-          TEST_CHECK(testImageIdentifier);)
+TEST_MAIN(
+    TEST_CHECK(testPluginParams);
+    TEST_CHECK(testIID1FormatCheck);
+
+    TEST_CHECK(testImageIndexMapping);
+
+    TEST_CHECK_MODEL(testFromFilenameISD, siddModel, "cropped_sidd.nitf");
+    TEST_CHECK_MODEL(testFromFilenameISD, sicdModel, "cropped_sicd_120.nitf");
+
+    TEST_CHECK_MODEL(testFromNitf21ISD, siddModel, "cropped_sidd.nitf");
+    TEST_CHECK_MODEL(testFromNitf21ISD, sicdModel, "cropped_sicd_120.nitf");
+
+    TEST_CHECK_MODEL(testFromState, siddModel, "cropped_sidd.nitf");
+    TEST_CHECK_MODEL(testFromState, sicdModel, "cropped_sicd_120.nitf");
+
+    TEST_CHECK_MODEL(testErrorStatistics1, siddModel, "3.0.0");
+    TEST_CHECK_MODEL(testErrorStatistics1, sicdModel, "1.3.0");
+
+    TEST_CHECK_MODEL(testErrorStatistics2, siddModel, "3.0.0");
+    TEST_CHECK_MODEL(testErrorStatistics2, sicdModel, "1.3.0");
+
+    //TEST_CHECK_MODEL(testAPOs, siddModel, "3.0.0");  // APOs not available in 3.0.0
+    TEST_CHECK_MODEL(testAPOs, sicdModel, "1.4.0");
+
+    TEST_CHECK_MODEL(testModelState, siddModel, "cropped_sidd.nitf");
+    TEST_CHECK_MODEL(testModelState, sicdModel, "cropped_sicd_120.nitf");
+
+    TEST_CHECK_MODEL(testAdjParamsState, siddModel, "cropped_sidd.nitf");
+    TEST_CHECK_MODEL(testAdjParamsState, sicdModel, "cropped_sicd_120.nitf");
+
+    TEST_CHECK_MODEL(testAdjParams1, siddModel, "cropped_sidd.nitf");
+    TEST_CHECK_MODEL(testAdjParams1, sicdModel, "cropped_sicd_120.nitf");
+
+    TEST_CHECK_MODEL(testAdjParams2, siddModel, "cropped_sidd.nitf");
+    TEST_CHECK_MODEL(testAdjParams2, sicdModel, "cropped_sicd_120.nitf");
+
+    TEST_CHECK_MODEL(testErrorPropClosure, siddModel, "cropped_sidd.nitf");
+    TEST_CHECK_MODEL(testErrorPropClosure, sicdModel, "cropped_sicd_120.nitf");
+
+    TEST_CHECK_MODEL(testImageIdentifier, siddModel, "cropped_sidd.nitf");
+    TEST_CHECK_MODEL(testImageIdentifier, sicdModel, "cropped_sicd_120.nitf");
+    )

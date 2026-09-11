@@ -24,6 +24,7 @@
 
 namespace
 {
+const std::string VER_TAG = "VER:";
 const std::string ADJ_PARAMS_TAG = "ADJ_PARAMS:";
 const std::string IID_TAG = "IID:";
 const std::string COV_TAG = "COV:";
@@ -57,7 +58,11 @@ namespace six
 {
 namespace CSM
 {
-SIXSensorModelState::SIXSensorModelState() : mOverrideSensorCovariance(false)
+SIXSensorModelState::SIXSensorModelState() :
+    mOverrideParameters(false),
+    mOverrideParameterCovariance(false),
+    // current version
+    mStateVersion(2)
 {
     std::fill_n(mAdjustableTypes,
                 static_cast<size_t>(MAX_NUM_PARAMS),
@@ -69,7 +74,10 @@ SIXSensorModelState::SIXSensorModelState() : mOverrideSensorCovariance(false)
 
 SIXSensorModelState::SIXSensorModelState(const std::string& stateString,
                                          std::string& remainder) :
-    mOverrideSensorCovariance(false)
+    mOverrideParameters(false),
+    mOverrideParameterCovariance(false),
+    // unspecified when reading because old strings will not contain the state tag
+    mStateVersion(0)
 {
     std::fill_n(mAdjustableTypes,
                 static_cast<size_t>(MAX_NUM_PARAMS),
@@ -88,8 +96,18 @@ std::string SIXSensorModelState::initializeFromString(
 
     while (true)
     {
-        if (startsWith(remainder, ADJ_PARAMS_TAG))
+        if (startsWith(remainder, VER_TAG))
         {
+            remainder = remainder.substr(VER_TAG.length());
+            size_t consumed = 0;
+            // TODO: catch std::invalid_argument?
+            mStateVersion = std::stoul(remainder, &consumed);
+            remainder = remainder.substr(consumed);
+            consumePrefix(remainder, " ");
+        }
+        else if (startsWith(remainder, ADJ_PARAMS_TAG))
+        {
+            mOverrideParameters = true;
             remainder = remainder.substr(ADJ_PARAMS_TAG.length());
             for (size_t paramIdx = 0;
                  paramIdx < MAX_NUM_PARAMS;
@@ -154,7 +172,7 @@ std::string SIXSensorModelState::initializeFromString(
         }
         else if (startsWith(remainder, COV_TAG))
         {
-            mOverrideSensorCovariance = true;
+            mOverrideParameterCovariance = true;
             remainder = remainder.substr(COV_TAG.length());
             std::vector<double> terms;
             for (size_t idx = 0; idx < MAX_NUM_PARAMS * MAX_NUM_PARAMS; idx++)
@@ -175,13 +193,13 @@ std::string SIXSensorModelState::initializeFromString(
                                 "Invalid sensor model state: invalid cov count",
                                 "SICDSensorModel::replaceModelStateImpl");
 
-            mSensorCovariance.scale(0);
+            mParameterCovariance.scale(0);
             size_t idx = 0;
             for (size_t idx1 = 0; idx1 < dim; idx1++)
             {
                 for (size_t idx2 = 0; idx2 < dim; idx2++)
                 {
-                    mSensorCovariance(idx1, idx2) = terms[idx++];
+                    mParameterCovariance(idx1, idx2) = terms[idx++];
                 }
             }
             consumePrefix(remainder, " ");
@@ -229,13 +247,14 @@ std::string SIXSensorModelState::toString() const
         for (size_t idx2 = 0; idx2 < MAX_NUM_PARAMS;
              idx2++)
         {
-            cov += FmtX("%.18g,", mSensorCovariance(idx1, idx2));
+            cov += FmtX("%.18g,", mParameterCovariance(idx1, idx2));
         }
     }
 
-    return std::string(" ") + ADJ_PARAMS_TAG + adj_params + std::string(" ") +
-            IID_TAG + std::to_string(mDatasetName.length()) + std::string(":") +
-            mDatasetName + std::string(" ") + COV_TAG + cov;
+    return std::string(" ") + VER_TAG + std::to_string(mStateVersion) +
+           std::string(" ") + ADJ_PARAMS_TAG + adj_params +
+           std::string(" ") + IID_TAG + std::to_string(mDatasetName.length()) + std::string(":") + mDatasetName +
+           std::string(" ") + COV_TAG + cov;
 }
 
 }
