@@ -419,10 +419,13 @@ scene::ProjectionModel* Utilities::getProjectionModel(
         {
         case six::ComplexImageGridType::RGAZIM:
             {
-            // Get the first receive APC polynomial if available
-            const auto& rxPoly = (data->position->rcvAPC && !data->position->rcvAPC->rcvAPCPolys.empty())
-                ? data->position->rcvAPC->rcvAPCPolys[0] // SAM_H: in the future we need to handle multiple rx polys
-                : Init::undefined<PolyXYZ>();
+            if (!data->position->rcvAPC || data->position->rcvAPC->rcvAPCPolys.empty())
+            {
+                throw except::Exception("BISTATIC products must have one or more RcvAPC polynomials");
+            }
+            // Get a polynomial that represents the centroid of the receive APC
+            // polynomial values
+            const auto& rxPoly = data->position->rcvAPC->getCentroidPoly();
 
             model = new scene::bistatic::RangeAzimProjectionModel(
                     data->pfa->polarAnglePoly,

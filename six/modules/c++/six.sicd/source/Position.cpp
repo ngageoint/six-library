@@ -27,6 +27,30 @@ namespace six
 {
 namespace sicd
 {
+PolyXYZ RcvAPC::getCentroidPoly() const
+{
+    // Per SICD Volume 1, Section 4.6.3, centroid poly "is the average of the
+    // APC positions of the receive apertures used to collect the PHD that was
+    // used to form the image."
+
+    size_t order = 0;
+    for (auto poly : rcvAPCPolys)
+    {
+        order = std::max(order, poly.order());
+    }
+
+    PolyXYZ centroid(order);
+    for (auto poly : rcvAPCPolys)
+    {
+        for (size_t power = 0; power < poly.size(); power++)
+        {
+            centroid[power] += poly[power] / rcvAPCPolys.size();
+        }
+    }
+
+    return centroid;
+}
+
 Position::Position() :
     arpPoly(Init::undefined<PolyXYZ>()),
     grpPoly(Init::undefined<PolyXYZ>()), // SICD 1.5 Vol 1. pg 33

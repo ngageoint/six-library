@@ -149,10 +149,7 @@ void matrixCondition(const math::linear::MatrixMxN<N, N>& m,
 template <long unsigned int N, long unsigned int M>
 math::linear::MatrixMxN<N,N> subsetMatrix(const math::linear::MatrixMxN<M,M>& input)
 {
-    if (M < N)
-        throw csm::Error(csm::Error::ILLEGAL_MATH_OPERATION,
-                "Matrix input smaller than output",
-                " SIXSensorModel::getParameterName");
+    static_assert(M >= N, "Matrix input smaller than output");
 
     math::linear::MatrixMxN<N,N> output;
     for (size_t idx1 = 0; idx1 < N; idx1++)
@@ -172,6 +169,8 @@ namespace six
 {
 namespace CSM
 {
+using math::linear::MatrixMxN;
+
 const char SIXSensorModel::FAMILY[] = CSM_GEOMETRIC_MODEL_FAMILY CSM_RASTER_FAMILY;
 
 SIXSensorModel::SIXSensorModel()
@@ -573,15 +572,17 @@ SIXSensorModel::computeAllSensorPartials(
             *achievedPrecision = desiredPrecision;
         }
 
+        const std::vector<int> paramSet = getParameterSetIndices(pSet);
+
         // Return value is in pixels/sensor units
-        std::vector<SensorPartials> sensorPartialsVec(7, SensorPartials(0,0));
+        std::vector<SensorPartials> sensorPartialsVec(paramSet.size(), SensorPartials(0,0));
         types::RowCol<double> ss = getSampleSpacing();
-        for (size_t idx = 0; idx < 7; ++idx)
+        for (size_t idx = 0; idx < paramSet.size(); ++idx)
         {
             sensorPartialsVec[idx].first =
-                    sensorPartials[0][idx] / ss.row;
+                    sensorPartials[0][paramSet[idx]] / ss.row;
             sensorPartialsVec[idx].second =
-                    sensorPartials[1][idx] / ss.col;
+                    sensorPartials[1][paramSet[idx]] / ss.col;
         }
         return sensorPartialsVec;
     }
