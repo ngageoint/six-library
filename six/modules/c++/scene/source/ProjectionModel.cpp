@@ -1121,34 +1121,30 @@ ProjectionModel::computePVTSensitivityMatrices(const Vector3& pt0) const
     };
 }
 
-// 12.3.1 APOs Not Applied w/ SCP Composite Statistics  (Vol 3 pg 140)
-math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorNoApo() const
+MatrixMxN<2, 2> ProjectionModel::computeErrorNoApo(const Vector3& il0) const
 {
-    math::linear::MatrixMxN<2, 2> res(0.);
-
-    // Check if unmodeled error covariance is populated (SAMH, there must be a better way?)
-    if (mErrors.mCompositeErrorCovar(0, 0) != 0.0)
-    {
-        res = mErrors.mCompositeErrorCovar;
-    }
-
-    // SAMH this will return a matrix of zeros if BistaticCompositeSCP is empty
-    return res;
-}
-
-// 12.3.2 APOs Not Applied w/ SCP Component Statistics  (Vol 3 pg 140)
-math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo() const
-{
-    // Check if bistatic error statistics are populated (SAMH is there a better way? )
-    if (mErrors.mSensorErrorCovar(0, 0) == 0.0 &&
-        mErrors.mIonoErrorCovar(0, 0) == 0.0 &&
-        mErrors.mTropoErrorCovar(0, 0) == 0.0)
+    // Check if error statistics are populated
+    if (mErrors.mSensorErrorCovar.normSq() == 0.0 &&
+        mErrors.mIonoErrorCovar.normSq() == 0.0 &&
+        mErrors.mTropoErrorCovar.normSq() == 0.0)
     {
         // Fall back to unmodeled composite error if component stats are absent
         return computeCompositeErrorNoApo();
     }
 
-    PVTSensitivityMatrices pvtMats = computePVTSensitivityMatrices(mSCP);
+    return computeComponentErrorNoApo(il0);
+}
+
+// 12.3.1 APOs Not Applied w/ SCP Composite Statistics  (Vol 3 pg 140)
+math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorNoApo() const
+{
+    return mErrors.mCompositeErrorCovar;
+}
+
+// 12.3.2 APOs Not Applied w/ SCP Component Statistics  (Vol 3 pg 140)
+math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo(const Vector3& il0) const
+{
+    PVTSensitivityMatrices pvtMats = computePVTSensitivityMatrices(il0);
     SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices();
     ImageLocationSensitivityMatrices ilMats = computeImageLocationSensitivityMatrices();
 
@@ -1191,32 +1187,30 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo() cons
     return C_ILPT_RGAZ;
 }
 
+MatrixMxN<2, 2> ProjectionModel::computeErrorApo(const Vector3& il0) const
+{
+    MatrixMxN<2, 2> componentError = computeComponentErrorApo(il0);
+
+    if (componentError.normSq() != 0)
+    {
+        return componentError;
+    }
+
+    return computeCompositeErrorApo();
+}
+
 // 12.3.3 APOs Applied w/ APO Composite Statistics (Vol 3 pg 142)
 math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorApo() const
 {
-    math::linear::MatrixMxN<2, 2> res = 0.0;
-
-    // Check if unmodeled error covariance is populated (SAMH, there must be a better way?)
-    if (mErrors.mCompositeApoErrorCovar(0, 0) != 0.0)
-    {
-        res = mErrors.mCompositeApoErrorCovar;
-    }
-
-    return res;
+    return mErrors.mCompositeApoErrorCovar;
 }
 
 // 12.3.4 APOs Applied w/ SCP Component Statistics (Vol 3 pg 143)
-math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorApo() const
+math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorApo(const Vector3& il0) const
 {
     MatrixMxN<2, 2>  c_ilpt_rgaz(0.);
 
-    // Check if sensor error covariance is populated
-    if (mErrors.mApoErrorCovar(0, 0) == 0.0)
-    {
-        return c_ilpt_rgaz; // SAMH this probably isn't how we want to handle this
-    }
-
-    PVTSensitivityMatrices pvtMats = computePVTSensitivityMatrices(mSCP);
+    PVTSensitivityMatrices pvtMats = computePVTSensitivityMatrices(il0);
     SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices();
 
     // (1) Form the 2 x 8 sensitivity matrix M_RRdot_XRT. ( Vol 3 pg 143 )
@@ -2400,6 +2394,19 @@ ProjectionModel::computePVTSensitivityMatrices(const Vector3& pt0) const
     };
 }
 
+MatrixMxN<2, 2> ProjectionModel::computeErrorNoApo(const Vector3& il0) const
+{
+    // Check if bistatic error statistics are populated
+    if (mErrors.mBistaticSensorErrorCovar.normSq() == 0.0 &&
+        mErrors.mBistaticAtmosphericErrorCovar.normSq() == 0.0)
+    {
+        // Fall back to unmodeled composite error if component stats are absent
+        return computeCompositeErrorNoApo();
+    }
+
+    return computeComponentErrorNoApo(il0);
+}
+
 // 12.4.1 APOs Not Applied w/ SCP Composite Statistics  (Vol 3 pg 144)
 math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorNoApo() const
 {
@@ -2410,10 +2417,9 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorNoApo() cons
     SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices();
     math::linear::MatrixMxN<2, 2> m_RGAZ_RRdot = spMats.m_SPXY_RRdot * -1.0;
 
-    // Check if unmodeled error covariance is populated (SAMH, there must be a better way?)
-    if (mErrors.mBistaticCompositeErrorCovar(0, 0) != 0.0)
+    // Check if unmodeled error covariance is populated
+    if (mErrors.mBistaticCompositeErrorCovar.normSq() != 0.0)
     {
-        //SAMH need to change to mBistaticCompositeErrorCovar
         result = m_RGAZ_RRdot * mErrors.mBistaticCompositeErrorCovar * m_RGAZ_RRdot.transpose();
     }
 
@@ -2426,19 +2432,10 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorNoApo() cons
 // bistatic component error statistics are provided, compute the composite error
 // covariance from the component error statistics provided. Also include the
 // contribution from unmodeled image error.
-math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo() const
-//    const Vector3& il0) const ( SAMH do we need to specify a ground point? or use SCP?)
+math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo(const Vector3& il0) const
 {
     // REMEMBER: Matrix notation is [m,c]_{SUPERSCRIPT}_{SUBSCRIPT}.
     math::linear::MatrixMxN<2, 2> result(0.);
-
-    // Check if bistatic error statistics are populated (SAMH is there a better way? )
-    if (mErrors.mBistaticSensorErrorCovar(0, 0) == 0.0 &&
-        mErrors.mBistaticAtmosphericErrorCovar(0, 0) == 0.0)
-    {
-        // Fall back to unmodeled composite error if component stats are absent
-        return computeCompositeErrorNoApo();
-    }
 
     // Need position and velocity vectors at tSCPCOA for rotation matrices
     // Section 2.5 (Vol 3. pg 30)
@@ -2446,7 +2443,7 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo() cons
     Vector3 txPosCOA, txVelCOA;
     Vector3 rxPosCOA, rxVelCOA;
     double tCOA, txCOA, rxCOA;
-    types::RowCol<double> imagePt = sceneToImage(mSCP);
+    types::RowCol<double> imagePt = sceneToImage(il0);
     computeAPCPosVel(imagePt, tCOA, txCOA, rxCOA, grpCOA,
                      txPosCOA, txVelCOA, rxPosCOA, rxVelCOA);
 
@@ -2567,7 +2564,7 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo() cons
 
     // (10) Unmodeled image error contribution, yes, we also include this!
     math::linear::MatrixMxN<2, 2> c_ui_rrdot(0.);
-    if (mErrors.mUnmodeledErrorCovar(0, 0) != 0.0)
+    if (mErrors.mUnmodeledErrorCovar.normSq() != 0.0)
     {
         // Using M_RRdot_IL sensitivity matrix
         c_ui_rrdot = ilMats.m_RRdot_IL * mErrors.mUnmodeledErrorCovar * ilMats.m_RRdot_IL.transpose();
@@ -2583,6 +2580,18 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo() cons
     return result;
 }
 
+MatrixMxN<2, 2> ProjectionModel::computeErrorApo(const Vector3& il0) const
+{
+    MatrixMxN<2, 2> componentError = computeComponentErrorApo(il0);
+
+    if (componentError.normSq() != 0)
+    {
+        return componentError;
+    }
+
+    return computeCompositeErrorApo();
+}
+
 // 12.4.3 APOs Applied w/ APO Composite Statistics (Vol 3 pg 147)
 // Simply grab the covariance
 math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorApo() const
@@ -2590,7 +2599,7 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorApo() const
     math::linear::MatrixMxN<2, 2> c_ilpt_rgaz(0.);
 
     // Check if bistatic composite APO error covariance is populated
-    if (mErrors.mBistaticCompositeApoErrorCovar(0, 0) == 0.0)
+    if (mErrors.mBistaticCompositeApoErrorCovar.normSq() == 0.0)
     {
         return c_ilpt_rgaz;
     }
@@ -2613,19 +2622,19 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorApo() const
 // mErrors.mBistaticApoErrorCovar. Do not confuse this with mErrors.mBistaticSensorErrorCovar,
 // which is the covariance of the underlying physical sensor model varaibles
 // (platform position, velocity, timing errors.)
-math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorApo() const
+math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorApo(const Vector3& il0) const
 {
     math::linear::MatrixMxN<2, 2>  c_ilpt_rgaz(0.);
 
     // Check if bistatic sensor error covariance is populated
-    if (mErrors.mBistaticApoErrorCovar(0, 0) == 0.0)
+    if (mErrors.mBistaticApoErrorCovar.normSq() == 0.0)
     {
         return c_ilpt_rgaz; // SAMH this probably isn't how we want to handle this
     }
 
     // (1) Form the 2 x 16 sensitivity matrix M_APOXRR_Rdot. ( Vol 3 pg 148 )
     // [ M_XPVRRdot (2x6) | M_XTFRRdot (2x2) | M_RPVRRdot (2x6) | M_RTFRRdot (2x2) ]
-    PVTSensitivityMatrices pvtMats = computePVTSensitivityMatrices(mSCP);
+    PVTSensitivityMatrices pvtMats = computePVTSensitivityMatrices(il0);
     SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices();
 
     math::linear::MatrixMxN<2, 16> m_rrdot_apoxr(0.);

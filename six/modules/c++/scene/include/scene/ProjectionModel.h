@@ -306,17 +306,25 @@ public:
 
 
     // Error statistics
+    // APOs Not Applied, model selects error source
+    virtual MatrixMxN<2, 2> computeErrorNoApo(const Vector3& il0) const = 0;
+
+    // APOs Applied, model selects error source
+    virtual MatrixMxN<2, 2> computeErrorApo(const Vector3& il0) const = 0;
+
     // APOs Not Applied w/ SCP Composite Statistics
     virtual math::linear::MatrixMxN<2, 2> computeCompositeErrorNoApo() const = 0;
 
     // APOs Not Applied w/ SCP Component Statistics
-    virtual math::linear::MatrixMxN<2, 2> computeComponentErrorNoApo() const = 0;
+    virtual math::linear::MatrixMxN<2, 2> computeComponentErrorNoApo(
+            const Vector3& il0) const = 0;
 
     // APOs Applied w/ APO Composite Statistics
     virtual math::linear::MatrixMxN<2, 2> computeCompositeErrorApo() const = 0;
 
     // APOs Applied w/ SCP Component Statistics
-    virtual math::linear::MatrixMxN<2, 2> computeComponentErrorApo() const = 0;
+    virtual math::linear::MatrixMxN<2, 2> computeComponentErrorApo(
+            const Vector3& il0) const = 0;
 
     // 12.5 Image-to-Scene Error Propagation (Vol 3 pg 149)
     virtual math::linear::MatrixMxN<3, 3> computeImageToSceneError(
@@ -405,17 +413,25 @@ public:
 
     PVTSensitivityMatrices computePVTSensitivityMatrices(const Vector3& pt0) const;
 
+    // APOs Not Applied, model selects error source
+    MatrixMxN<2, 2> computeErrorNoApo(const Vector3& il0) const override;
+
+    // APOs Applied, model selects error source
+    MatrixMxN<2, 2> computeErrorApo(const Vector3& il0) const override;
+
     // 12.3.1 APOs Not Applied w/ SCP Composite Statistics  (Vol 3 pg 140)
     math::linear::MatrixMxN<2, 2> computeCompositeErrorNoApo() const override;
 
     // 12.3.2 APOs Not Applied w/ SCP Component Statistics  (Vol 3 pg 140)
-    math::linear::MatrixMxN<2, 2> computeComponentErrorNoApo() const override;
+    math::linear::MatrixMxN<2, 2> computeComponentErrorNoApo(
+            const Vector3& il0) const override;
 
     // 12.3.3 APOs Applied w/ APO Composite Statistics (Vol 3 pg 142)
     math::linear::MatrixMxN<2, 2> computeCompositeErrorApo() const override;
 
     // 12.3.4 APOs Applied w/ SCP Component Statistics (Vol 3 pg 143)
-    math::linear::MatrixMxN<2, 2> computeComponentErrorApo() const override;
+    math::linear::MatrixMxN<2, 2> computeComponentErrorApo(
+            const Vector3& il0) const override;
 
     AdjustableParams& getAdjustableParams() override
     {
@@ -831,18 +847,25 @@ public:
 
     // Error statistics
 
+    // APOs Not Applied, model selects error source
+    MatrixMxN<2, 2> computeErrorNoApo(const Vector3& il0) const override;
+
+    // APOs Applied, model selects error source
+    MatrixMxN<2, 2> computeErrorApo(const Vector3& il0) const override;
+
     // 12.4.1 APOs Not Applied w/ SCP Composite Statistics  (Vol 3 pg 144)
     math::linear::MatrixMxN<2, 2> computeCompositeErrorNoApo() const override;
 
     // 12.4.2 APOs Not Applied w/ SCP Component Statistics  (Vol 3 pg 144)
-    math::linear::MatrixMxN<2, 2> computeComponentErrorNoApo() const override;
-//        const Vector3& il0) const override;  SAMH do we need an input?
+    math::linear::MatrixMxN<2, 2> computeComponentErrorNoApo(
+            const Vector3& il0) const override;
 
     // 12.4.3 APOs Applied w/ APO Composite Statistics (Vol 3 pg 147)
     math::linear::MatrixMxN<2, 2> computeCompositeErrorApo() const override;
 
     // 12.4.4 APOs Applied w/ SCP Component Statistics (Vol 3 pg 147)
-    math::linear::MatrixMxN<2, 2> computeComponentErrorApo() const override;
+    math::linear::MatrixMxN<2, 2> computeComponentErrorApo(
+            const Vector3& il0) const override;
 
     /*!
      * Depends on the projection type

@@ -760,7 +760,7 @@ TEST_CASE(testMonostaticComponentErrors)
     {
         errs.mFrameType = frameTypes[ti];
 
-        auto sixResult = proj->computeComponentErrorNoApo();
+        auto sixResult = proj->computeComponentErrorNoApo(proj->imageGridToECEF({0., 0.}));
         math::linear::MatrixMxN<2,2> sarkitResult(&testData[idx]);
 
         TEST_ASSERT_EQ_MATRIX(sixResult, sarkitResult, absTol, relTol);
@@ -799,7 +799,7 @@ TEST_CASE(testMonostaticComponentApoErrors)
     constexpr double absTol = 1e-6;
     constexpr double relTol = 1e-6;
 
-    auto sixResult = proj->computeComponentErrorApo();
+    auto sixResult = proj->computeComponentErrorApo(proj->imageGridToECEF({0., 0.}));
     math::linear::MatrixMxN<2,2> sarkitResult({
         5.9068025567003,   320.10103201673,   320.10103201673,   142851.17711873
     });
@@ -905,7 +905,7 @@ TEST_CASE(testBistaticComponentErrors)
         {
             errs.mRcvFrameType = frameTypes[ri];
 
-            auto sixResult = proj->computeComponentErrorNoApo();
+            auto sixResult = proj->computeComponentErrorNoApo(proj->imageGridToECEF({0., 0.}));
             math::linear::MatrixMxN<2,2> sarkitResult(&testData[idx]);
 
             TEST_ASSERT_EQ_MATRIX(sixResult, sarkitResult, absTol, relTol);
@@ -945,7 +945,7 @@ TEST_CASE(testBistaticComponentApoErrors)
     constexpr double absTol = 1e-6;
     constexpr double relTol = 1e-6;
 
-    auto sixResult = proj->computeComponentErrorApo();
+    auto sixResult = proj->computeComponentErrorApo(proj->imageGridToECEF({0., 0.}));
     math::linear::MatrixMxN<2,2> sarkitResult({
         2.7495589000063,   427.84256819643,   427.84256819643,   184.38710447078
     });
