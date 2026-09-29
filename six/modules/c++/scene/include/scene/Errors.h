@@ -43,11 +43,11 @@ struct SIX_SCENE_API Errors
     math::linear::MatrixMxN<2, 2> mIonoErrorCovar = 0.0;
     math::linear::MatrixMxN<1, 1> mTropoErrorCovar = 0.0;
     math::linear::MatrixMxN<2, 2> mCompositeErrorCovar = 0.0;
+    double mVarClkSF = 0.0;
 
     // Monostatic APO error covariances
     math::linear::MatrixMxN<8, 8> mApoErrorCovar = 0.0;
     math::linear::MatrixMxN<2, 2> mCompositeApoErrorCovar = 0.0;
-    double mVarClkSF = 0.0;
 
     // Monostatic time/frequency decorrelation parameters (Vol 1 Table 3-12 pg 63)
     double mPositionCorrCoefZero = 0.0;
@@ -64,7 +64,7 @@ struct SIX_SCENE_API Errors
 
     // Bistatic APO error covariances
     math::linear::MatrixMxN<16, 16> mBistaticApoErrorCovar = 0.0;
-    math::linear::MatrixMxN<2, 2> mBistaticCompositeApoErrorCovar = 0.0; // right now this is the same as mBistaticCompositeErrorCovar?
+    math::linear::MatrixMxN<2, 2> mBistaticCompositeApoErrorCovar = 0.0;
 
     // SAMH we can't test these yet, not included in bistatic_small.sicd
     // Bistatic time/frequency decorrelation parameters (Vol 1 Table 3-12 pg 66)

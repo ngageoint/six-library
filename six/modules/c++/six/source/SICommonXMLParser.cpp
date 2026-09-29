@@ -990,9 +990,9 @@ XMLElem SICommonXMLParser::convertErrorStatisticsToXML(
         {
             XMLElem scpXML = newElement("CompositeSCP", getSICommonURI(), apoXML);
 
-            createDouble("Rg", getSICommonURI(), errorStatistics->compositeSCP->xErr, scpXML);
-            createDouble("Az", getSICommonURI(), errorStatistics->compositeSCP->yErr, scpXML);
-            createDouble("RgAz", getSICommonURI(), errorStatistics->compositeSCP->xyErr, scpXML);
+            createDouble("Rg", getSICommonURI(), apos->compositeSCP->xErr, scpXML);
+            createDouble("Az", getSICommonURI(), apos->compositeSCP->yErr, scpXML);
+            createDouble("RgAz", getSICommonURI(), apos->compositeSCP->xyErr, scpXML);
         }
     }
 

@@ -78,7 +78,7 @@ struct SIX_SCENE_API AdjustableParams
         RX_TIME_SCP_COA = 14,
         RX_CLOCK_FREQ_SF = 15,
         BISTATIC_NUM_PARAMS = 16,
-        BISTATIC_NUM_CORR_GROUPS = 4
+        BISTATIC_NUM_CORR_GROUPS = 2
     };
 
     AdjustableParams(ParametersType type) :
@@ -99,6 +99,26 @@ struct SIX_SCENE_API AdjustableParams
             return MONO_NUM_PARAMS;
         }
         return BISTATIC_NUM_PARAMS;
+    }
+
+    int getNumGroups() const
+    {
+        if (type == MONOSTATIC)
+        {
+            return MONO_NUM_CORR_GROUPS;
+        }
+        return BISTATIC_NUM_CORR_GROUPS;
+    }
+
+    // Returns true if there is at least one non-zero parameter value
+    bool hasValues()
+    {
+        bool ret = false;
+        for (int idx = 0; idx < getNumParams(); idx++)
+        {
+            ret |= (mParams[idx] != 0.);
+        }
+        return ret;
     }
 
     /// The returned Vector3 is a reference to values in the object's mParams.

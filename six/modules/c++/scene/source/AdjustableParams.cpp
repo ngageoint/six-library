@@ -102,8 +102,9 @@ std::string AdjustableParams::units(ParamsEnum param) const
     case TX_ARP_VEL_Z:
         return "m/s";
     case TX_TIME_SCP_COA:
-    case TX_CLOCK_FREQ_SF:
         return "s";
+    case TX_CLOCK_FREQ_SF:
+        return "unitless";
     case RX_ARP_X:
     case RX_ARP_Y:
     case RX_ARP_Z:
@@ -113,8 +114,9 @@ std::string AdjustableParams::units(ParamsEnum param) const
     case RX_ARP_VEL_Z:
         return "m/s";
     case RX_TIME_SCP_COA:
-    case RX_CLOCK_FREQ_SF:
         return "s";
+    case RX_CLOCK_FREQ_SF:
+        return "unitless";
     default:
         throw except::InvalidArgumentException(Ctxt("Invalid enum value"));
     }
@@ -158,10 +160,10 @@ int AdjustableParams::group(ParamsEnum param) const
     case RX_ARP_VEL_X:
     case RX_ARP_VEL_Y:
     case RX_ARP_VEL_Z:
-        return 2;
+        return 0;
     case RX_TIME_SCP_COA:
     case RX_CLOCK_FREQ_SF:
-        return 3;
+        return 1;
     default:
         throw except::InvalidArgumentException(Ctxt("Invalid enum value"));
     }
