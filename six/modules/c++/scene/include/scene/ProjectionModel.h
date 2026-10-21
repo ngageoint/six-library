@@ -271,6 +271,22 @@ public:
     math::linear::MatrixMxN<2, 2> getUnmodeledErrorCovariance(
             const types::RowCol<double>& imageGridPoint) const = 0;
 
+    // Uniform error model functions, used for CSM
+    virtual
+    void populateUniformErrorModel() = 0;
+
+    virtual
+    double getUniformModelCovarianceValue(size_t index1, size_t index2) const = 0;
+
+    virtual
+    void setUniformModelCovarianceValue(size_t index1, size_t index2, double value) = 0;
+
+    virtual
+    MatrixMxN<2, 2> uniformModeledError(const Vector3& il0) const = 0;
+
+    virtual
+    MatrixMxN<2, 2> uniformUnmodeledError(const Vector3& il0) const = 0;
+
     virtual
     AdjustableParams& getAdjustableParams() = 0;
 
@@ -296,13 +312,15 @@ public:
             const Vector3& pt0,
             const Vector3& u_gpn0) const = 0;
 
-    virtual SlantPlaneSensitivityMatrices computeSlantPlaneSensitivityMatrices() const = 0;
+    virtual SlantPlaneSensitivityMatrices computeSlantPlaneSensitivityMatrices(
+            const Vector3& pt0) const = 0;
 
     virtual ImageLocationSensitivityMatrices computeImageLocationSensitivityMatrices(
             const Vector3& pt0,
             const Vector3& u_gpn0) const = 0;
 
-    virtual ImageLocationSensitivityMatrices computeImageLocationSensitivityMatrices() const = 0;
+    virtual ImageLocationSensitivityMatrices computeImageLocationSensitivityMatrices(
+            const Vector3& pt0) const = 0;
 
 
     // Error statistics
@@ -313,14 +331,16 @@ public:
     virtual MatrixMxN<2, 2> computeErrorApo(const Vector3& il0) const = 0;
 
     // APOs Not Applied w/ SCP Composite Statistics
-    virtual math::linear::MatrixMxN<2, 2> computeCompositeErrorNoApo() const = 0;
+    virtual math::linear::MatrixMxN<2, 2> computeCompositeErrorNoApo(
+            const Vector3& il0) const = 0;
 
     // APOs Not Applied w/ SCP Component Statistics
     virtual math::linear::MatrixMxN<2, 2> computeComponentErrorNoApo(
             const Vector3& il0) const = 0;
 
     // APOs Applied w/ APO Composite Statistics
-    virtual math::linear::MatrixMxN<2, 2> computeCompositeErrorApo() const = 0;
+    virtual math::linear::MatrixMxN<2, 2> computeCompositeErrorApo(
+            const Vector3& il0) const = 0;
 
     // APOs Applied w/ SCP Component Statistics
     virtual math::linear::MatrixMxN<2, 2> computeComponentErrorApo(
@@ -328,12 +348,14 @@ public:
 
     // 12.5 Image-to-Scene Error Propagation (Vol 3 pg 149)
     virtual math::linear::MatrixMxN<3, 3> computeImageToSceneError(
+        const Vector3& il0,
         const math::linear::MatrixMxN<2, 2>& c_ilpt_rgaz,
         const math::linear::MatrixMxN<2, 2>& c_il_sel,
         double var_hae) const;
 
     // 12.6 Scene-to-Image Error Propagation (Vol 3 pg 153)
     virtual math::linear::MatrixMxN<2, 2> computeSceneToImageError(
+        const Vector3& il0,
         const math::linear::MatrixMxN<2, 2>& c_ilpt_rgaz,
         const math::linear::MatrixMxN<3, 3>& c_pt_sel) const;
 
@@ -403,13 +425,15 @@ public:
             const Vector3& pt0,
             const Vector3& u_gpn0) const override;
 
-    SlantPlaneSensitivityMatrices computeSlantPlaneSensitivityMatrices() const override;
+    SlantPlaneSensitivityMatrices computeSlantPlaneSensitivityMatrices(
+            const Vector3& pt0) const override;
 
     ImageLocationSensitivityMatrices computeImageLocationSensitivityMatrices(
             const Vector3& pt0,
             const Vector3& u_gpn0) const override;
 
-    ImageLocationSensitivityMatrices computeImageLocationSensitivityMatrices() const override;
+    ImageLocationSensitivityMatrices computeImageLocationSensitivityMatrices(
+            const Vector3& pt0) const override;
 
     PVTSensitivityMatrices computePVTSensitivityMatrices(const Vector3& pt0) const;
 
@@ -420,18 +444,31 @@ public:
     MatrixMxN<2, 2> computeErrorApo(const Vector3& il0) const override;
 
     // 12.3.1 APOs Not Applied w/ SCP Composite Statistics  (Vol 3 pg 140)
-    math::linear::MatrixMxN<2, 2> computeCompositeErrorNoApo() const override;
+    math::linear::MatrixMxN<2, 2> computeCompositeErrorNoApo(
+            const Vector3& il0) const override;
 
     // 12.3.2 APOs Not Applied w/ SCP Component Statistics  (Vol 3 pg 140)
     math::linear::MatrixMxN<2, 2> computeComponentErrorNoApo(
             const Vector3& il0) const override;
 
     // 12.3.3 APOs Applied w/ APO Composite Statistics (Vol 3 pg 142)
-    math::linear::MatrixMxN<2, 2> computeCompositeErrorApo() const override;
+    math::linear::MatrixMxN<2, 2> computeCompositeErrorApo(
+            const Vector3& il0) const override;
 
     // 12.3.4 APOs Applied w/ SCP Component Statistics (Vol 3 pg 143)
     math::linear::MatrixMxN<2, 2> computeComponentErrorApo(
             const Vector3& il0) const override;
+
+    // Uniform error model functions, used for CSM
+    void populateUniformErrorModel() override;
+
+    double getUniformModelCovarianceValue(size_t index1, size_t index2) const override;
+
+    void setUniformModelCovarianceValue(size_t index1, size_t index2, double value) override;
+
+    MatrixMxN<2, 2> uniformModeledError(const Vector3& il0) const override;
+
+    MatrixMxN<2, 2> uniformUnmodeledError(const Vector3& il0) const override;
 
     AdjustableParams& getAdjustableParams() override
     {
@@ -478,10 +515,6 @@ public:
     {
         return mARPVelPoly(time);
     }
-
-    // BISTATIC
-    // computeGRP (maybe internal)
-    // computeTx/Rcv Pos and Vel (maybe internal)
 
     /*!
      *  Virtual method to compute the R/Rdot contour from an
@@ -580,6 +613,12 @@ protected:
     math::poly::OneD<Vector3> mARPPoly;
     math::poly::OneD<Vector3> mARPVelPoly;
     math::poly::TwoD<double> mTimeCOAPoly;
+
+    MatrixMxN<7, 7> mUniformErrorCovariance;
+    double mUniformClockVar;
+    MatrixMxN<2, 2> mUniformUnmodeledRgAz;
+    MatrixMxN<2, 2> mUniformUnmodeledRRdot;
+    MatrixMxN<2, 2> mUniformUnmodeledIL;
 
     AdjustableParams mAdjustableParams;
     Errors mErrors;
@@ -762,15 +801,28 @@ public:
             const Vector3& pt0,
             const Vector3& u_gpn0) const override;
 
-    SlantPlaneSensitivityMatrices computeSlantPlaneSensitivityMatrices() const override;
+    SlantPlaneSensitivityMatrices computeSlantPlaneSensitivityMatrices(
+            const Vector3& pt0) const override;
 
     ImageLocationSensitivityMatrices computeImageLocationSensitivityMatrices(
             const Vector3& pt0,
             const Vector3& u_gpn0) const override;
 
-    ImageLocationSensitivityMatrices computeImageLocationSensitivityMatrices() const override;
+    ImageLocationSensitivityMatrices computeImageLocationSensitivityMatrices(
+            const Vector3& pt0) const override;
 
     PVTSensitivityMatrices computePVTSensitivityMatrices(const Vector3& pt0) const;
+
+    // Uniform error model functions, used for CSM
+    void populateUniformErrorModel() override;
+
+    double getUniformModelCovarianceValue(size_t index1, size_t index2) const override;
+
+    void setUniformModelCovarianceValue(size_t index1, size_t index2, double value) override;
+
+    MatrixMxN<2, 2> uniformModeledError(const Vector3& il0) const override;
+
+    MatrixMxN<2, 2> uniformUnmodeledError(const Vector3& il0) const override;
 
     AdjustableParams& getAdjustableParams() override;
 
@@ -845,6 +897,19 @@ public:
                              const Vector3& groundPlaneNormal,
                              const Vector3& groundRefPoint) const;
 
+    /*
+     * Computes sensor partials for sceneToImage()
+     */
+    math::linear::MatrixMxN<2, 16> sceneToImageSensorPartials(
+            const Vector3& scenePoint,
+            const types::RowCol<double>& imageGridPoint,
+            double delta = 0.0001) const;
+
+    // Same as above but computes image grid point via sceneToImage()
+    math::linear::MatrixMxN<2, 16> sceneToImageSensorPartials(
+            const Vector3& scenePoint,
+            double delta = 0.0001) const;
+
     // Error statistics
 
     // APOs Not Applied, model selects error source
@@ -854,14 +919,16 @@ public:
     MatrixMxN<2, 2> computeErrorApo(const Vector3& il0) const override;
 
     // 12.4.1 APOs Not Applied w/ SCP Composite Statistics  (Vol 3 pg 144)
-    math::linear::MatrixMxN<2, 2> computeCompositeErrorNoApo() const override;
+    math::linear::MatrixMxN<2, 2> computeCompositeErrorNoApo(
+            const Vector3& il0) const override;
 
     // 12.4.2 APOs Not Applied w/ SCP Component Statistics  (Vol 3 pg 144)
     math::linear::MatrixMxN<2, 2> computeComponentErrorNoApo(
             const Vector3& il0) const override;
 
     // 12.4.3 APOs Applied w/ APO Composite Statistics (Vol 3 pg 147)
-    math::linear::MatrixMxN<2, 2> computeCompositeErrorApo() const override;
+    math::linear::MatrixMxN<2, 2> computeCompositeErrorApo(
+            const Vector3& il0) const override;
 
     // 12.4.4 APOs Applied w/ SCP Component Statistics (Vol 3 pg 147)
     math::linear::MatrixMxN<2, 2> computeComponentErrorApo(
@@ -915,6 +982,11 @@ protected:
     math::poly::OneD<Vector3> mTxVelPoly;
     math::poly::OneD<Vector3> mRxVelPoly;
     math::poly::TwoD<double> mTimeCOAPoly;
+
+    MatrixMxN<16, 16> mUniformErrorCovariance;
+    MatrixMxN<2, 2> mUniformUnmodeledRgAz;
+    MatrixMxN<2, 2> mUniformUnmodeledRRdot;
+    MatrixMxN<2, 2> mUniformUnmodeledIL;
 
     AdjustableParams mAdjustableParams;
     Errors mErrors;

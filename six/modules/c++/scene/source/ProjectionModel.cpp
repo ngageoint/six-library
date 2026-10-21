@@ -219,24 +219,13 @@ math::linear::MatrixMxN<3, 1> ProjectionModel::imageToSceneHeightPartial(
 
 math::linear::MatrixMxN<2, 3> ProjectionModel::sceneToImagePartials(
         const Vector3& scenePoint,
-        const types::RowCol<double>& imageGridPoint,
-        double delta) const
+        const types::RowCol<double>& /*imageGridPoint*/,
+        double /*delta*/) const
 {
-    math::linear::MatrixMxN<2,3,double> jacobian(0.0);
+    ImageLocationSensitivityMatrices ilMats = computeImageLocationSensitivityMatrices(scenePoint);
+    MatrixMxN<2, 3> partials = ilMats.m_IL_PT;
 
-    for (size_t idx = 0; idx < 3; ++idx)
-    {
-        Vector3 scenePointDelta = scenePoint;
-        scenePointDelta[idx] = scenePointDelta[idx] + delta;
-        types::RowCol<double> imageGridPointDelta =
-                sceneToImage(scenePointDelta);
-        jacobian(0, idx) =
-                (imageGridPointDelta.row - imageGridPoint.row) * (1 / delta);
-        jacobian(1, idx) =
-                (imageGridPointDelta.col - imageGridPoint.col) * (1 / delta);
-    }
-
-    return jacobian;
+    return partials;
 }
 
 types::RowCol<double>
@@ -376,12 +365,13 @@ SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatri
 
 // 12.5 Image-to-Scene Error Propagation (Vol 3 pg 149)
 math::linear::MatrixMxN<3, 3> ProjectionModel::computeImageToSceneError(
+    const Vector3& il0,
     const math::linear::MatrixMxN<2, 2>& c_ilpt_rgaz,
     const math::linear::MatrixMxN<2, 2>& c_il_sel,
     double var_hae) const
 {
-    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices();
-    ImageLocationSensitivityMatrices ilMats = computeImageLocationSensitivityMatrices();
+    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices(il0);
+    ImageLocationSensitivityMatrices ilMats = computeImageLocationSensitivityMatrices(il0);
 
     // (1) The image-to-scene projection error due to the composite image error
     // is a displacement in the ground plane
@@ -404,10 +394,11 @@ math::linear::MatrixMxN<3, 3> ProjectionModel::computeImageToSceneError(
 
 // 12.6 Scene-to-Image Error Propagation (Vol 3 pg 153)
 math::linear::MatrixMxN<2, 2> ProjectionModel::computeSceneToImageError(
+    const Vector3& il0,
     const math::linear::MatrixMxN<2, 2>& c_ilpt_rgaz,
     const math::linear::MatrixMxN<3, 3>& c_pt_sel) const
 {
-    ImageLocationSensitivityMatrices ilMats = computeImageLocationSensitivityMatrices();
+    ImageLocationSensitivityMatrices ilMats = computeImageLocationSensitivityMatrices(il0);
 
     // (1) Scene-to-image error covariance due to composite image error
     math::linear::MatrixMxN<2, 2> m_il_spxy = ilMats.m_IL_SPXY;
@@ -748,25 +739,23 @@ math::linear::MatrixMxN<3, 7> ProjectionModel::imageToSceneSensorPartials(
 
 math::linear::MatrixMxN<2, 7> ProjectionModel::sceneToImageSensorPartials(
         const Vector3& scenePoint,
-        const types::RowCol<double>& imageGridPoint,
-        double delta) const
+        const types::RowCol<double>& /*imageGridPoint*/,
+        double /*delta*/) const
 {
-    AdjustableParams deltaParams(getBlankParameters()); // Initialized to all 0's
-    math::linear::MatrixMxN<2, 7> jacobian(0.0);
+    PVTSensitivityMatrices pvtMats = computePVTSensitivityMatrices(scenePoint);
+    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices(scenePoint);
+    ImageLocationSensitivityMatrices ilMats = computeImageLocationSensitivityMatrices(scenePoint);
 
-    for (size_t idx = 0; idx < 7; ++idx)
-    {
-        deltaParams.mParams[idx] = delta;
-        const types::RowCol<double> imageGridPointDelta =
-                sceneToImage(scenePoint, deltaParams);
-        jacobian(0, idx) =
-                (imageGridPointDelta.row - imageGridPoint.row) * (1 / delta);
-        jacobian(1, idx) =
-                (imageGridPointDelta.col - imageGridPoint.col) * (1 / delta);
-        deltaParams.mParams[idx] = 0.0;
-    }
+    MatrixMxN<2, 7> M_RRdot_APOM(0.);
+    M_RRdot_APOM.addInPlace(pvtMats.m_RRdot_delta_ARP);
+    M_RRdot_APOM.addInPlace(pvtMats.m_RRdot_delta_VARP, 0, 3);
+    M_RRdot_APOM(0, 6) = 1;
 
-    return jacobian;
+    MatrixMxN<2, 2> M_RGAZ_RRdot = -spMats.m_SPXY_RRdot;
+    MatrixMxN<2, 2> m_il_spxy = ilMats.m_IL_SPXY;
+    MatrixMxN<2, 7> partials = m_il_spxy * M_RGAZ_RRdot * M_RRdot_APOM;
+
+    return partials;
 }
 
 math::linear::MatrixMxN<2, 7> ProjectionModel::sceneToImageSensorPartials(
@@ -920,13 +909,11 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::getUnmodeledErrorCovariance(
     return returnMatrix;
 }
 
-SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatrices() const
+SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatrices(
+        const Vector3& pt0) const
 {
-    // Default pt0 is the SCP
-    const Vector3& pt0 = mSCP;
-
     // Default u_gpn0 is the Earth Tangent Plane (ETP) normal at the SCP
-    Vector3 uGPN_ETP = Utilities::computeETPNormal(mSCP);
+    Vector3 uGPN_ETP = Utilities::computeETPNormal(pt0);
 
     return computeSlantPlaneSensitivityMatrices(pt0, uGPN_ETP);
 }
@@ -952,10 +939,10 @@ SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatri
     return scene::ProjectionModel::computeSlantPlaneSensitivityMatrices(pt0, uPT, uPTDot, u_gpn0);
 }
 
-ImageLocationSensitivityMatrices scene::monostatic::ProjectionModel::computeImageLocationSensitivityMatrices() const
+ImageLocationSensitivityMatrices scene::monostatic::ProjectionModel::computeImageLocationSensitivityMatrices(
+    const Vector3& pt0) const
 {
-    const Vector3& pt0 = mSCP;
-    Vector3 uGPN_ETP = Utilities::computeETPNormal(mSCP);
+    Vector3 uGPN_ETP = Utilities::computeETPNormal(pt0);
 
     return computeImageLocationSensitivityMatrices(pt0, uGPN_ETP);
 }
@@ -1129,14 +1116,14 @@ MatrixMxN<2, 2> ProjectionModel::computeErrorNoApo(const Vector3& il0) const
         mErrors.mTropoErrorCovar.normSq() == 0.0)
     {
         // Fall back to unmodeled composite error if component stats are absent
-        return computeCompositeErrorNoApo();
+        return computeCompositeErrorNoApo(il0);
     }
 
     return computeComponentErrorNoApo(il0);
 }
 
 // 12.3.1 APOs Not Applied w/ SCP Composite Statistics  (Vol 3 pg 140)
-math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorNoApo() const
+math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorNoApo(const Vector3& /*il0*/) const
 {
     return mErrors.mCompositeErrorCovar;
 }
@@ -1145,8 +1132,8 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorNoApo() cons
 math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo(const Vector3& il0) const
 {
     PVTSensitivityMatrices pvtMats = computePVTSensitivityMatrices(il0);
-    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices();
-    ImageLocationSensitivityMatrices ilMats = computeImageLocationSensitivityMatrices();
+    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices(il0);
+    ImageLocationSensitivityMatrices ilMats = computeImageLocationSensitivityMatrices(il0);
 
     MatrixMxN<2, 6> m_rrdot_apv(0.);
     m_rrdot_apv.addInPlace(pvtMats.m_RRdot_delta_ARP);
@@ -1196,11 +1183,11 @@ MatrixMxN<2, 2> ProjectionModel::computeErrorApo(const Vector3& il0) const
         return componentError;
     }
 
-    return computeCompositeErrorApo();
+    return computeCompositeErrorApo(il0);
 }
 
 // 12.3.3 APOs Applied w/ APO Composite Statistics (Vol 3 pg 142)
-math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorApo() const
+math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorApo(const Vector3& /*il0*/) const
 {
     return mErrors.mCompositeApoErrorCovar;
 }
@@ -1211,7 +1198,7 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorApo(const Ve
     MatrixMxN<2, 2>  c_ilpt_rgaz(0.);
 
     PVTSensitivityMatrices pvtMats = computePVTSensitivityMatrices(il0);
-    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices();
+    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices(il0);
 
     // (1) Form the 2 x 8 sensitivity matrix M_RRdot_XRT. ( Vol 3 pg 143 )
     MatrixMxN<2, 2> M_RRdot_XRT({-math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC/2.,
@@ -1232,6 +1219,138 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorApo(const Ve
     c_ilpt_rgaz = M_RGAZ_RRdot * C_ILPT_RRdot * M_RGAZ_RRdot.transpose();
 
     return c_ilpt_rgaz;
+}
+
+void ProjectionModel::populateUniformErrorModel()
+{
+    mUniformErrorCovariance.scale(0.);
+    mUniformClockVar = 0.;
+    mUniformUnmodeledRgAz.scale(0.);
+    mUniformUnmodeledRRdot.scale(0.);
+    mUniformUnmodeledIL.scale(0);
+
+    if (mAdjustableParams.hasValues() && mErrors.mApoErrorCovar.normSq() != 0.)
+    {
+        mUniformErrorCovariance.addInPlace(subsetMatrix<6, 8>(mErrors.mApoErrorCovar));
+        double timeVariance = mErrors.mApoErrorCovar(6, 6) + mErrors.mApoErrorCovar(7, 7);
+        // Convert time variance to range bias (distance) variance
+        mUniformErrorCovariance(6, 6) = timeVariance *
+            (math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC / 2.) *
+            (math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC / 2.);
+    }
+    else if (mAdjustableParams.hasValues() && mErrors.mCompositeApoErrorCovar.normSq() != 0.)
+    {
+        mUniformUnmodeledRgAz = mErrors.mCompositeApoErrorCovar;
+    }
+    else if (mErrors.mSensorErrorCovar.normSq() != 0.)
+    {
+        double tCOA = mTimeCOAPoly(0., 0.);
+        const Vector3 arpCOA = mARPPoly(tCOA);
+        const Vector3 velCOA = mARPVelPoly(tCOA);
+
+        MatrixMxN<6, 6> t_ecef_aif = computeEcefPvTransformation(arpCOA, velCOA, mErrors.mFrameType);
+        MatrixMxN<6, 6> C_AIF_APV = subsetMatrix<6,7>(mErrors.mSensorErrorCovar);
+        MatrixMxN<6, 6> C_ECEF_APV = t_ecef_aif * C_AIF_APV * t_ecef_aif.transpose();
+
+        mUniformErrorCovariance.addInPlace(C_ECEF_APV);
+
+        double rangeBiasCovar = mErrors.mSensorErrorCovar(6, 6);
+        double tropoCovar = mErrors.mTropoErrorCovar(0, 0);
+        double ionoCovar = mErrors.mIonoErrorCovar(0, 0);  // ignoring Rdot terms
+
+        mUniformErrorCovariance(6, 6) = (rangeBiasCovar + tropoCovar + ionoCovar);
+
+        mUniformClockVar = mErrors.mVarClkSF;
+
+        mUniformUnmodeledIL = mErrors.mUnmodeledErrorCovar;
+
+        // (5) pg 142
+        MatrixMxN<2, 2> C_IONO_RRdot = mErrors.mIonoErrorCovar;
+        C_IONO_RRdot(0, 0) = 0.;  // handled in the range bias modeled error
+
+        // (6) pg 142
+        mUniformUnmodeledRRdot = C_IONO_RRdot;
+    }
+    else if (mErrors.mCompositeErrorCovar.normSq() != 0.)
+    {
+        mUniformUnmodeledRgAz = mErrors.mCompositeErrorCovar;
+    }
+    else
+    {
+        // If no covariance matrix is available due to lack of error statistics,
+        // use nominal values.  This will allow the adjustable parameters to
+        // still be set and used.
+        mUniformErrorCovariance[0][0] = 10.0;
+        mUniformErrorCovariance[1][1] = 10.0;
+        mUniformErrorCovariance[2][2] = 10.0;
+        mUniformErrorCovariance[3][3] = 0.1;
+        mUniformErrorCovariance[4][4] = 0.1;
+        mUniformErrorCovariance[5][5] = 0.1;
+        mUniformErrorCovariance[6][6] = 0.1;
+
+        //mUniformClockVar = 1e-12;
+        //mUniformUnmodeledRgAz = {1., 0., 0., 1.};
+        //mUniformUnmodeledRRdot = {1., 0., 0., 1.};
+    }
+
+    // The uniform component matrix is now populated from some error source.  If
+    // there are impossible or invalid values, set them to something very small
+    // that should not increase the final error result by much.
+    for (size_t ii = 0; ii < 7; ii++)
+    {
+        if (mUniformErrorCovariance[ii][ii] <= 0.)
+        {
+            mUniformErrorCovariance[ii][ii] = 1e-8;
+        }
+    }
+}
+
+double ProjectionModel::getUniformModelCovarianceValue(size_t index1, size_t index2) const
+{
+    return mUniformErrorCovariance(index1, index2);
+}
+
+void ProjectionModel::setUniformModelCovarianceValue(size_t index1, size_t index2, double value)
+{
+    mUniformErrorCovariance(index1, index2) = value;
+}
+
+MatrixMxN<2, 2> ProjectionModel::uniformModeledError(const Vector3& il0) const
+{
+    PVTSensitivityMatrices pvtMats = computePVTSensitivityMatrices(il0);
+    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices(il0);
+
+    MatrixMxN<2, 7> M_RRdot_APOM(0.);
+    M_RRdot_APOM.addInPlace(pvtMats.m_RRdot_delta_ARP);
+    M_RRdot_APOM.addInPlace(pvtMats.m_RRdot_delta_VARP, 0, 3);
+    M_RRdot_APOM(0, 6) = 1;
+
+    MatrixMxN<2, 2> C_ILPT_RRdot = M_RRdot_APOM * mUniformErrorCovariance * M_RRdot_APOM.transpose();
+
+    MatrixMxN<2, 2> M_RGAZ_RRdot = -spMats.m_SPXY_RRdot;
+    MatrixMxN<2, 2> c_ilpt_rgaz = M_RGAZ_RRdot * C_ILPT_RRdot * M_RGAZ_RRdot.transpose();
+
+    return c_ilpt_rgaz;
+}
+
+MatrixMxN<2, 2> ProjectionModel::uniformUnmodeledError(const Vector3& il0) const
+{
+    PVTSensitivityMatrices pvtMats = computePVTSensitivityMatrices(il0);
+    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices(il0);
+    ImageLocationSensitivityMatrices ilMats = computeImageLocationSensitivityMatrices(il0);
+
+    MatrixMxN<2, 2> C_UI_RRdot = ilMats.m_RRdot_IL * mUniformUnmodeledIL * ilMats.m_RRdot_IL.transpose();
+
+    // (3) pg 141
+    MatrixMxN<2, 2> C_CLKSF_RRdot = pvtMats.m_RRdot_clk_SF * pvtMats.m_RRdot_clk_SF.transpose() * mUniformClockVar;
+
+    // (7) pg 142
+    MatrixMxN<2, 2> C_ILPT_RRdot = C_CLKSF_RRdot + mUniformUnmodeledRRdot + C_UI_RRdot;
+
+    MatrixMxN<2, 2> M_RGAZ_RRdot = -spMats.m_SPXY_RRdot;
+    MatrixMxN<2, 2> C_ILPT_RGAZ = M_RGAZ_RRdot * C_ILPT_RRdot * M_RGAZ_RRdot.transpose() + mUniformUnmodeledRgAz;
+
+    return C_ILPT_RGAZ;
 }
 
 ProjectionModelWithImageVectors::ProjectionModelWithImageVectors(
@@ -2084,19 +2203,51 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::slantToImagePartials(
     throw except::NotImplementedException();
 }
 
+math::linear::MatrixMxN<2, 16> ProjectionModel::sceneToImageSensorPartials(
+        const Vector3& scenePoint,
+        const types::RowCol<double>& /*imageGridPoint*/,
+        double /*delta*/) const
+{
+    PVTSensitivityMatrices pvtMats = computePVTSensitivityMatrices(scenePoint);
+    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices(scenePoint);
+    ImageLocationSensitivityMatrices ilMats = computeImageLocationSensitivityMatrices(scenePoint);
+
+    // (1) Form the 2 x 16 sensitivity matrix M_APOXRR_Rdot. ( Vol 3 pg 148 )
+    // [ M_XPVRRdot (2x6) | M_XTFRRdot (2x2) | M_RPVRRdot (2x6) | M_RTFRRdot (2x2) ]
+    math::linear::MatrixMxN<2, 16> m_rrdot_apoxr(0.);
+    m_rrdot_apoxr.addInPlace(pvtMats.m_RRdot_delta_Xmt, 0, 0);
+    m_rrdot_apoxr.addInPlace(pvtMats.m_RRdot_delta_VXmt, 0, 3);
+    m_rrdot_apoxr.addInPlace(pvtMats.m_RRdot_XTF, 0, 6);
+    m_rrdot_apoxr.addInPlace(pvtMats.m_RRdot_delta_Rcv, 0, 8);
+    m_rrdot_apoxr.addInPlace(pvtMats.m_RRdot_delta_VRcv, 0, 11);
+    m_rrdot_apoxr.addInPlace(pvtMats.m_RRdot_RTF, 0, 14);
+
+    MatrixMxN<2, 2> M_RGAZ_RRdot = -spMats.m_SPXY_RRdot;
+    MatrixMxN<2, 2> m_il_spxy = ilMats.m_IL_SPXY;
+    MatrixMxN<2, 16> partials = m_il_spxy * M_RGAZ_RRdot * m_rrdot_apoxr;
+
+    return partials;
+}
+
+math::linear::MatrixMxN<2, 16> ProjectionModel::sceneToImageSensorPartials(
+        const Vector3& scenePoint,
+        double delta) const
+{
+    const types::RowCol<double> imagePt = sceneToImage(scenePoint);
+    return sceneToImageSensorPartials(scenePoint, imagePt, delta);
+}
+
 math::linear::MatrixMxN<2, 2> ProjectionModel::getUnmodeledErrorCovariance(
     const types::RowCol<double>& /*imageGridPoint*/) const
 {
     return {};
 }
 
-SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatrices() const
+SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatrices(
+        const Vector3& pt0) const
 {
-    // Default pt0 is the SCP
-    const Vector3& pt0 = mSCP;
-
     // Default u_gpn0 is the Earth Tangent Plane (ETP) normal at the SCP
-    Vector3 uGPN_ETP = Utilities::computeETPNormal(mSCP);
+    Vector3 uGPN_ETP = Utilities::computeETPNormal(pt0);
 
     return computeSlantPlaneSensitivityMatrices(pt0, uGPN_ETP);
 }
@@ -2144,10 +2295,10 @@ SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatri
 
 
 // 11.4 Image Location Sensitivity Matrices overload 1 (Vol 3 pg. 116)
-ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivityMatrices() const
+ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivityMatrices(
+    const Vector3& pt0) const
 {
-    const Vector3& pt0 = mSCP;
-    Vector3 uGPN_ETP = Utilities::computeETPNormal(mSCP);
+    Vector3 uGPN_ETP = Utilities::computeETPNormal(pt0);
 
     return computeImageLocationSensitivityMatrices(pt0, uGPN_ETP);
 }
@@ -2394,6 +2545,195 @@ ProjectionModel::computePVTSensitivityMatrices(const Vector3& pt0) const
     };
 }
 
+void ProjectionModel::populateUniformErrorModel()
+{
+    mUniformErrorCovariance.scale(0.);
+    mUniformUnmodeledRRdot.scale(0.);
+
+    if (mAdjustableParams.hasValues() && mErrors.mBistaticApoErrorCovar.normSq() != 0.)
+    {
+        // TODO: should this allow APO covariances to be used even if APOs are zeros?
+        mUniformErrorCovariance = mErrors.mBistaticApoErrorCovar;
+    }
+    else if (mAdjustableParams.hasValues() && mErrors.mBistaticCompositeApoErrorCovar.normSq() != 0.)
+    {
+        mUniformUnmodeledRRdot = mErrors.mBistaticCompositeApoErrorCovar;
+    }
+    else if (mErrors.mBistaticSensorErrorCovar.normSq() != 0.)
+    {
+        // Need position and velocity vectors at tSCPCOA for rotation matrices
+        // Section 2.5 (Vol 3. pg 30)
+        Vector3 grpCOA;
+        Vector3 txPosCOA, txVelCOA;
+        Vector3 rxPosCOA, rxVelCOA;
+        double tCOA, txCOA, rxCOA;
+        types::RowCol<double> imagePt = sceneToImage(mSCP);
+        computeAPCPosVel(imagePt, tCOA, txCOA, rxCOA, grpCOA,
+                        txPosCOA, txVelCOA, rxPosCOA, rxVelCOA);
+
+        // (1) & (2): Get ECEF Position/Velocity transformation matrices for Transmit and Receive APCs (Vol 3. pg 145)
+        math::linear::MatrixMxN<6, 6> t_ecef_xif = computeEcefPvTransformation(txPosCOA, txVelCOA, mErrors.mTxFrameType);
+        math::linear::MatrixMxN<6, 6> t_ecef_rif = computeEcefPvTransformation(rxPosCOA, rxVelCOA, mErrors.mRcvFrameType);
+
+        // Extract blocks from mBistaticSensorErrorCovar (16x16)
+        // Top-left 6x6: Tx PV, Bottom-right 6x6 of PV block: Rcv PV, Off-diagonal: Cross-covariance
+        // SAMH kept a single block to mimic the monostatic 7x7... maybe not a good idea
+        math::linear::MatrixMxN<6, 6> c_xif_xpv;
+        math::linear::MatrixMxN<6, 6> c_rif_rpv;
+        math::linear::MatrixMxN<6, 6> cc_xif_rif_xpv_rpv;
+
+        for (int i = 0; i < 6; ++i)
+        {
+            for (int j = 0; j < 6; ++j)
+            {
+                c_xif_xpv(i, j) = mErrors.mBistaticSensorErrorCovar(i, j);
+                c_rif_rpv(i, j) = mErrors.mBistaticSensorErrorCovar(i + 8, j + 8);
+                cc_xif_rif_xpv_rpv(i, j) = mErrors.mBistaticSensorErrorCovar(i, j + 8);
+            }
+        }
+
+        // Transform to ECEF frame
+        math::linear::MatrixMxN<6, 6> c_ecef_xpv = t_ecef_xif * c_xif_xpv * t_ecef_xif.transpose();
+        math::linear::MatrixMxN<6, 6> c_ecef_rpv = t_ecef_rif * c_rif_rpv * t_ecef_rif.transpose();
+
+        // (3) The cross covariance for the transmit APC position and velocity error delta_XPV_XIF
+        // and the receive position and velocity error delta_RPV_RIF
+        math::linear::MatrixMxN<6, 6> cc_ecef_xpv_rpv = t_ecef_xif * cc_xif_rif_xpv_rpv * t_ecef_rif.transpose();
+
+        mUniformErrorCovariance.addInPlace(c_ecef_xpv, 0, 0);
+        mUniformErrorCovariance.addInPlace(cc_ecef_xpv_rpv, 0, 8);
+        mUniformErrorCovariance.addInPlace(cc_ecef_xpv_rpv.transpose(), 8, 0);
+        mUniformErrorCovariance.addInPlace(c_ecef_rpv, 8, 8);
+
+        // Copy time/freq covariances back into new matrix
+        for (int i = 0; i < 2; ++i)
+        {
+            for (int j = 0; j < 2; ++j)
+            {
+                mUniformErrorCovariance(6 + i, 6 + j) = mErrors.mBistaticSensorErrorCovar(6 + i, 6 + j);
+                mUniformErrorCovariance(14 + i, 14 + j) = mErrors.mBistaticSensorErrorCovar(14 + i, 14 + j);
+                mUniformErrorCovariance(6 + i, 14 + j) = mErrors.mBistaticSensorErrorCovar(6 + i, 14 + j);
+                mUniformErrorCovariance(14 + i, 6 + j) = mErrors.mBistaticSensorErrorCovar(14 + i, 6 + j);
+            }
+        }
+
+        // (9) The contribution to composite error due to errors in the atmospheric delay estimates
+        math::linear::MatrixMxN<2, 2> m_rrdot_atm(0.);
+        m_rrdot_atm(0, 0) = -math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC / 2.0;
+        m_rrdot_atm(0, 1) = -math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC / 2.0;
+        math::linear::MatrixMxN<2, 2> c_atm_rrdot = m_rrdot_atm * mErrors.mBistaticAtmosphericErrorCovar * m_rrdot_atm.transpose();
+
+        mUniformUnmodeledIL = mErrors.mUnmodeledErrorCovar;
+
+        mUniformUnmodeledRRdot = c_atm_rrdot;
+    }
+    else if (mErrors.mBistaticCompositeErrorCovar.normSq() != 0.)
+    {
+        mUniformUnmodeledRRdot = mErrors.mBistaticCompositeErrorCovar;
+    }
+    else
+    {
+        // If no covariance matrix is available due to lack of error statistics,
+        // use nominal values.  This will allow the adjustable parameters to
+        // still be set and used.
+
+        // TODO: revisit these defaults
+        constexpr double varPos = 10.0;
+        constexpr double varVel = 0.1;
+        constexpr double varTime = 1e-16;
+        constexpr double varClkSf = 1e-16;
+
+        mUniformErrorCovariance[0][0] = varPos;
+        mUniformErrorCovariance[1][1] = varPos;
+        mUniformErrorCovariance[2][2] = varPos;
+        mUniformErrorCovariance[3][3] = varVel;
+        mUniformErrorCovariance[4][4] = varVel;
+        mUniformErrorCovariance[5][5] = varVel;
+
+        mUniformErrorCovariance[6][6] = varTime;
+        mUniformErrorCovariance[7][7] = varClkSf;
+
+        mUniformErrorCovariance[8][8] = varPos;
+        mUniformErrorCovariance[9][9] = varPos;
+        mUniformErrorCovariance[10][10] = varPos;
+        mUniformErrorCovariance[11][11] = varVel;
+        mUniformErrorCovariance[12][12] = varVel;
+        mUniformErrorCovariance[13][13] = varVel;
+
+        mUniformErrorCovariance[14][14] = varTime;
+        mUniformErrorCovariance[15][15] = varClkSf;
+    }
+
+    // The uniform component matrix is now populated from some error source.  If
+    // there are impossible or invalid values, set them to something very small
+    // that should not increase the final error result by much.
+    for (size_t ii = 0; ii < 16; ii++)
+    {
+        if (mUniformErrorCovariance[ii][ii] <= 0.)
+        {
+            if (ii == 6 || ii == 7 || ii == 14 || ii == 15)
+            {
+                mUniformErrorCovariance[ii][ii] = 1e-24;
+            }
+            else
+            {
+                mUniformErrorCovariance[ii][ii] = 1e-12;
+            }
+        }
+    }
+}
+
+double ProjectionModel::getUniformModelCovarianceValue(size_t index1, size_t index2) const
+{
+    return mUniformErrorCovariance(index1, index2);
+}
+
+void ProjectionModel::setUniformModelCovarianceValue(size_t index1, size_t index2, double value)
+{
+    mUniformErrorCovariance(index1, index2) = value;
+}
+
+MatrixMxN<2, 2> ProjectionModel::uniformModeledError(const Vector3& il0) const
+{
+    // (1) Form the 2 x 16 sensitivity matrix M_APOXRR_Rdot. ( Vol 3 pg 148 )
+    // [ M_XPVRRdot (2x6) | M_XTFRRdot (2x2) | M_RPVRRdot (2x6) | M_RTFRRdot (2x2) ]
+    PVTSensitivityMatrices pvtMats = computePVTSensitivityMatrices(il0);
+    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices(il0);
+
+    math::linear::MatrixMxN<2, 16> m_rrdot_apoxr(0.);
+    m_rrdot_apoxr.addInPlace(pvtMats.m_RRdot_delta_Xmt, 0, 0);
+    m_rrdot_apoxr.addInPlace(pvtMats.m_RRdot_delta_VXmt, 0, 3);
+    m_rrdot_apoxr.addInPlace(pvtMats.m_RRdot_XTF, 0, 6);
+    m_rrdot_apoxr.addInPlace(pvtMats.m_RRdot_delta_Rcv, 0, 8);
+    m_rrdot_apoxr.addInPlace(pvtMats.m_RRdot_delta_VRcv, 0, 11);
+    m_rrdot_apoxr.addInPlace(pvtMats.m_RRdot_RTF, 0, 14);
+
+    // (2) The composite error due to an error in bistatic APOs ( Vol 3 pg 148 )
+    math::linear::MatrixMxN<2, 2> c_ilpt_rrdot = m_rrdot_apoxr * mUniformErrorCovariance * m_rrdot_apoxr.transpose();
+
+    // Map to slant plane coordinates using M_RGAZ_RRdot
+    math::linear::MatrixMxN<2, 2> m_RGAZ_RRdot = spMats.m_SPXY_RRdot * -1.0;
+
+    // (3) The composite error expressed as a displacement in the COA slant plane
+    MatrixMxN<2, 2> c_ilpt_rgaz = m_RGAZ_RRdot * c_ilpt_rrdot * m_RGAZ_RRdot.transpose();
+
+    return c_ilpt_rgaz;
+}
+
+MatrixMxN<2, 2> ProjectionModel::uniformUnmodeledError(const Vector3& il0) const
+{
+    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices(il0);
+    ImageLocationSensitivityMatrices ilMats = computeImageLocationSensitivityMatrices(il0);
+
+    // (10) Unmodeled image error contribution, yes, we also include this!
+    MatrixMxN<2, 2> c_ui_rrdot = ilMats.m_RRdot_IL * mUniformUnmodeledIL * ilMats.m_RRdot_IL.transpose();
+
+    MatrixMxN<2, 2> M_RGAZ_RRdot = -spMats.m_SPXY_RRdot;
+    MatrixMxN<2, 2> C_ILPT_RGAZ = M_RGAZ_RRdot * (c_ui_rrdot + mUniformUnmodeledRRdot) * M_RGAZ_RRdot.transpose();
+
+    return C_ILPT_RGAZ;
+}
+
 MatrixMxN<2, 2> ProjectionModel::computeErrorNoApo(const Vector3& il0) const
 {
     // Check if bistatic error statistics are populated
@@ -2401,30 +2741,23 @@ MatrixMxN<2, 2> ProjectionModel::computeErrorNoApo(const Vector3& il0) const
         mErrors.mBistaticAtmosphericErrorCovar.normSq() == 0.0)
     {
         // Fall back to unmodeled composite error if component stats are absent
-        return computeCompositeErrorNoApo();
+        return computeCompositeErrorNoApo(il0);
     }
 
     return computeComponentErrorNoApo(il0);
 }
 
 // 12.4.1 APOs Not Applied w/ SCP Composite Statistics  (Vol 3 pg 144)
-math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorNoApo() const
+math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorNoApo(const Vector3& il0) const
 {
-    math::linear::MatrixMxN<2, 2> result(0.);
-
     // (3) Form the 2 x 2 matrix used to compute the composite error
     // expressed as a slant plane displacement. (Vol 3 pg 136)
-    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices();
+    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices(il0);
     math::linear::MatrixMxN<2, 2> m_RGAZ_RRdot = spMats.m_SPXY_RRdot * -1.0;
 
-    // Check if unmodeled error covariance is populated
-    if (mErrors.mBistaticCompositeErrorCovar.normSq() != 0.0)
-    {
-        result = m_RGAZ_RRdot * mErrors.mBistaticCompositeErrorCovar * m_RGAZ_RRdot.transpose();
-    }
+    MatrixMxN<2, 2> c_ilpt_rgaz = m_RGAZ_RRdot * mErrors.mBistaticCompositeErrorCovar * m_RGAZ_RRdot.transpose();
 
-    // SAMH this will return a matrix of zeros if BistaticCompositeSCP is empty
-    return result;
+    return c_ilpt_rgaz;
 }
 
 // 12.4.2 APOs Not Applied w/ SCP Component Statistics  (Vol 3 pg 144)
@@ -2435,7 +2768,6 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorNoApo() cons
 math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo(const Vector3& il0) const
 {
     // REMEMBER: Matrix notation is [m,c]_{SUPERSCRIPT}_{SUBSCRIPT}.
-    math::linear::MatrixMxN<2, 2> result(0.);
 
     // Need position and velocity vectors at tSCPCOA for rotation matrices
     // Section 2.5 (Vol 3. pg 30)
@@ -2443,7 +2775,7 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo(const 
     Vector3 txPosCOA, txVelCOA;
     Vector3 rxPosCOA, rxVelCOA;
     double tCOA, txCOA, rxCOA;
-    types::RowCol<double> imagePt = sceneToImage(il0);
+    types::RowCol<double> imagePt = sceneToImage(mSCP);
     computeAPCPosVel(imagePt, tCOA, txCOA, rxCOA, grpCOA,
                      txPosCOA, txVelCOA, rxPosCOA, rxVelCOA);
 
@@ -2451,9 +2783,11 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo(const 
     math::linear::MatrixMxN<6, 6> t_ecef_xif = computeEcefPvTransformation(txPosCOA, txVelCOA, mErrors.mTxFrameType);
     math::linear::MatrixMxN<6, 6> t_ecef_rif = computeEcefPvTransformation(rxPosCOA, rxVelCOA, mErrors.mRcvFrameType);
 
-    // Extract blocks from mBistaticSensorErrorCovar (16x16)
-    // Top-left 6x6: Tx PV, Bottom-right 6x6 of PV block: Rcv PV, Off-diagonal: Cross-covariance
-    // SAMH kept a single block to mimic the monostatic 7x7... maybe not a good idea
+    // Extract blocks from mBistaticSensorErrorCovar (16x16) which is laid out like this:
+    // [tx P/V 6x6]   [zeros 6x2]          [P/V xcov 6x6] [zeros 6x2]
+    // [zeros 2x6]    [tx time/freq 2x2]   [zeros 2x6]    [time/freq xcov 2x2]
+    // [P/V xcov 6x6] [zeros 6x2]          [rcv P/V 6x6]  [zeros 6x2]
+    // [zeros 2x6]    [time/freq xcov 2x2] [zeros 2x6]    [rcv time/freq 2x2]
     math::linear::MatrixMxN<6, 6> c_xif_xpv;
     math::linear::MatrixMxN<6, 6> c_rif_rpv;
     math::linear::MatrixMxN<6, 6> cc_xif_rif_xpv_rpv;
@@ -2463,8 +2797,8 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo(const 
         for (int j = 0; j < 6; ++j)
         {
             c_xif_xpv(i, j) = mErrors.mBistaticSensorErrorCovar(i, j);
-            c_rif_rpv(i, j) = mErrors.mBistaticSensorErrorCovar(i + 6, j + 6);
-            cc_xif_rif_xpv_rpv(i, j) = mErrors.mBistaticSensorErrorCovar(i, j + 6);
+            c_rif_rpv(i, j) = mErrors.mBistaticSensorErrorCovar(i + 8, j + 8);
+            cc_xif_rif_xpv_rpv(i, j) = mErrors.mBistaticSensorErrorCovar(i, j + 8);
         }
     }
 
@@ -2478,56 +2812,32 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo(const 
 
     // (4) The joint transmit/receive position and velocity error vector... 12x12 cov matrix
     math::linear::MatrixMxN<12, 12> c_ecef_xpv_rpv(0.);
-    for (int i = 0; i < 6; ++i)
-    {
-        for (int j = 0; j < 6; ++j)
-        {
-            c_ecef_xpv_rpv(i, j) = c_ecef_xpv(i, j);
-            c_ecef_xpv_rpv(i, j + 6) = cc_ecef_xpv_rpv(i, j);
-            c_ecef_xpv_rpv(i + 6, j) = cc_ecef_xpv_rpv.transpose()(i, j);
-            c_ecef_xpv_rpv(i + 6, j + 6) = c_ecef_rpv(i, j);
-        }
-    }
+    c_ecef_xpv_rpv.addInPlace(c_ecef_xpv, 0, 0);
+    c_ecef_xpv_rpv.addInPlace(cc_ecef_xpv_rpv, 0, 6);
+    c_ecef_xpv_rpv.addInPlace(cc_ecef_xpv_rpv.transpose(), 6, 0);
+    c_ecef_xpv_rpv.addInPlace(c_ecef_rpv, 6, 6);
 
     // (5) Form the 2 x 12 sensitivity matrix m_rrdot_xpv_rpv. (Vol 3. pg 145 bottom)
-    PVTSensitivityMatrices pvtMats = computePVTSensitivityMatrices(mSCP);
-    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices();
-    ImageLocationSensitivityMatrices ilMats = computeImageLocationSensitivityMatrices();
+    PVTSensitivityMatrices pvtMats = computePVTSensitivityMatrices(il0);
+    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices(il0);
+    ImageLocationSensitivityMatrices ilMats = computeImageLocationSensitivityMatrices(il0);
 
     // Construct m_rrdot_xpv [2 x 6] from transmitter position & velocity blocks [2 x 3] | [2 x 3]
     // See 12.2.3 (1), (Vol 3 pg 138)
     math::linear::MatrixMxN<2, 6> m_rrdot_xpv(0.);
-    for (size_t r = 0; r < 2; ++r)
-    {
-        for (size_t c = 0; c < 3; ++c)
-        {
-            m_rrdot_xpv(r, c)     = pvtMats.m_RRdot_delta_Xmt(r, c);
-            m_rrdot_xpv(r, c + 3) = pvtMats.m_RRdot_delta_VXmt(r, c);
-        }
-    }
+    m_rrdot_xpv.addInPlace(pvtMats.m_RRdot_delta_Xmt, 0, 0);
+    m_rrdot_xpv.addInPlace(pvtMats.m_RRdot_delta_VXmt, 0, 3);
 
     // Construct m_rrdot_rpv [2 x 6] from receiver position & velocity blocks [2 x 3] | [2 x 3]
     // See 12.2.3 (2), (Vol 3 pg 138)
     math::linear::MatrixMxN<2, 6> m_rrdot_rpv(0.);
-    for (size_t r = 0; r < 2; ++r)
-    {
-        for (size_t c = 0; c < 3; ++c)
-        {
-            m_rrdot_rpv(r, c)     = pvtMats.m_RRdot_delta_Rcv(r, c);
-            m_rrdot_rpv(r, c + 3) = pvtMats.m_RRdot_delta_VRcv(r, c);
-        }
-    }
+    m_rrdot_rpv.addInPlace(pvtMats.m_RRdot_delta_Rcv, 0, 0);
+    m_rrdot_rpv.addInPlace(pvtMats.m_RRdot_delta_VRcv, 0, 3);
 
     // Concatenate to get 2x12 matrix of eq (5) [m_rrdot_xpv | m_rrdot_rpv]:
     math::linear::MatrixMxN<2, 12> m_rrdot_xpv_rpv(0.);
-    for (size_t r = 0; r < 2; ++r)
-    {
-        for (size_t c = 0; c < 6; ++c)
-        {
-            m_rrdot_xpv_rpv(r, c)     = m_rrdot_xpv(r, c);
-            m_rrdot_xpv_rpv(r, c + 6) = m_rrdot_rpv(r, c);
-        }
-    }
+    m_rrdot_xpv_rpv.addInPlace(m_rrdot_xpv, 0, 0);
+    m_rrdot_xpv_rpv.addInPlace(m_rrdot_rpv, 0, 6);
 
     // (6) The contribution to composite error due to the joint error vector (Vol 3. pg 146)
     math::linear::MatrixMxN<2, 2> c_xpv_rpv_rrdot = m_rrdot_xpv_rpv * c_ecef_xpv_rpv * m_rrdot_xpv_rpv.transpose();
@@ -2535,23 +2845,20 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo(const 
     // (7) & (8) : Time and Frequency error contribution
     // (c_xrtf is stored in indices 12-15 of mBistaticSensorErrorCovar)
     math::linear::MatrixMxN<4, 4> c_xrtf(0.);
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 2; ++i)
     {
-        for (int j = 0; j < 4; ++j)
+        for (int j = 0; j < 2; ++j)
         {
-            c_xrtf(i, j) = mErrors.mBistaticSensorErrorCovar(i + 12, j + 12);
+            c_xrtf(i, j) = mErrors.mBistaticSensorErrorCovar(i + 6, j + 6);
+            c_xrtf(i + 2, j + 2) = mErrors.mBistaticSensorErrorCovar(i + 14, j + 14);
+            c_xrtf(i, j + 2) = mErrors.mBistaticSensorErrorCovar(i + 6, j + 14);
+            c_xrtf(i + 2, j) = mErrors.mBistaticSensorErrorCovar(i + 14, j + 6);
         }
     }
 
     math::linear::MatrixMxN<2, 4> m_rrdot_xrtf(0.);
-    for (size_t r = 0; r < 2; ++r)
-    {
-        for (size_t c = 0; c < 2; ++c)
-        {
-            m_rrdot_xrtf(r, c)     = pvtMats.m_RRdot_XTF(r, c);
-            m_rrdot_xrtf(r, c + 2) = pvtMats.m_RRdot_RTF(r, c);
-        }
-    }
+    m_rrdot_xrtf.addInPlace(pvtMats.m_RRdot_XTF, 0, 0);
+    m_rrdot_xrtf.addInPlace(pvtMats.m_RRdot_RTF, 0, 2);
 
     // Last equation of (8)
     math::linear::MatrixMxN<2, 2> c_xrtf_rrdot = m_rrdot_xrtf * c_xrtf * m_rrdot_xrtf.transpose();
@@ -2564,20 +2871,17 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorNoApo(const 
 
     // (10) Unmodeled image error contribution, yes, we also include this!
     math::linear::MatrixMxN<2, 2> c_ui_rrdot(0.);
-    if (mErrors.mUnmodeledErrorCovar.normSq() != 0.0)
-    {
-        // Using M_RRdot_IL sensitivity matrix
-        c_ui_rrdot = ilMats.m_RRdot_IL * mErrors.mUnmodeledErrorCovar * ilMats.m_RRdot_IL.transpose();
-    }
+    // Using M_RRdot_IL sensitivity matrix
+    c_ui_rrdot = ilMats.m_RRdot_IL * mErrors.mUnmodeledErrorCovar * ilMats.m_RRdot_IL.transpose();
 
     // (11) The composite error covariance is computed by the sum of the covariances for each of the components.
     math::linear::MatrixMxN<2, 2> c_ilpt_rrdot = c_xpv_rpv_rrdot + c_xrtf_rrdot + c_atm_rrdot + c_ui_rrdot;
 
     // (12) The composite error expressed as a displacement in the COA slant plane (Vol 3. pg  147)
     math::linear::MatrixMxN<2, 2> m_rgaz_rrdot = spMats.m_SPXY_RRdot * -1.0;
-    result = m_rgaz_rrdot * c_ilpt_rrdot * m_rgaz_rrdot.transpose();
+    MatrixMxN<2, 2> c_ilpt_rgaz = m_rgaz_rrdot * c_ilpt_rrdot * m_rgaz_rrdot.transpose();
 
-    return result;
+    return c_ilpt_rgaz;
 }
 
 MatrixMxN<2, 2> ProjectionModel::computeErrorApo(const Vector3& il0) const
@@ -2589,12 +2893,12 @@ MatrixMxN<2, 2> ProjectionModel::computeErrorApo(const Vector3& il0) const
         return componentError;
     }
 
-    return computeCompositeErrorApo();
+    return computeCompositeErrorApo(il0);
 }
 
 // 12.4.3 APOs Applied w/ APO Composite Statistics (Vol 3 pg 147)
 // Simply grab the covariance
-math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorApo() const
+math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorApo(const Vector3& il0) const
 {
     math::linear::MatrixMxN<2, 2> c_ilpt_rgaz(0.);
 
@@ -2604,7 +2908,7 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeCompositeErrorApo() const
         return c_ilpt_rgaz;
     }
 
-    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices();
+    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices(il0);
 
     // Set the range/range-rate error covariance equal to the composite APO error covariance provided
     math::linear::MatrixMxN<2, 2> c_ilpt_rrdot = mErrors.mBistaticCompositeApoErrorCovar;
@@ -2635,35 +2939,15 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorApo(const Ve
     // (1) Form the 2 x 16 sensitivity matrix M_APOXRR_Rdot. ( Vol 3 pg 148 )
     // [ M_XPVRRdot (2x6) | M_XTFRRdot (2x2) | M_RPVRRdot (2x6) | M_RTFRRdot (2x2) ]
     PVTSensitivityMatrices pvtMats = computePVTSensitivityMatrices(il0);
-    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices();
+    SlantPlaneSensitivityMatrices spMats = computeSlantPlaneSensitivityMatrices(il0);
 
     math::linear::MatrixMxN<2, 16> m_rrdot_apoxr(0.);
-
-    for (size_t r = 0; r < 2; ++r)
-    {
-        // Tx PV block (cols 0-5)
-        for (size_t c = 0; c < 3; ++c)
-        {
-            m_rrdot_apoxr(r, c)     = pvtMats.m_RRdot_delta_Xmt(r, c);
-            m_rrdot_apoxr(r, c + 3) = pvtMats.m_RRdot_delta_VXmt(r, c);
-        }
-        // Tx Time/Freq block (cols 6-7)
-        for (size_t c = 0; c < 2; ++c)
-        {
-            m_rrdot_apoxr(r, c + 6) = pvtMats.m_RRdot_XTF(r, c);
-        }
-        // Rx PV block (cols 8-13)
-        for (size_t c = 0; c < 3; ++c)
-        {
-            m_rrdot_apoxr(r, c + 8)  = pvtMats.m_RRdot_delta_Rcv(r, c);
-            m_rrdot_apoxr(r, c + 11) = pvtMats.m_RRdot_delta_VRcv(r, c);
-        }
-        // Rx Time/Freq block (cols 14-15)
-        for (size_t c = 0; c < 2; ++c)
-        {
-            m_rrdot_apoxr(r, c + 14) = pvtMats.m_RRdot_RTF(r, c);
-        }
-    }
+    m_rrdot_apoxr.addInPlace(pvtMats.m_RRdot_delta_Xmt, 0, 0);
+    m_rrdot_apoxr.addInPlace(pvtMats.m_RRdot_delta_VXmt, 0, 3);
+    m_rrdot_apoxr.addInPlace(pvtMats.m_RRdot_XTF, 0, 6);
+    m_rrdot_apoxr.addInPlace(pvtMats.m_RRdot_delta_Rcv, 0, 8);
+    m_rrdot_apoxr.addInPlace(pvtMats.m_RRdot_delta_VRcv, 0, 11);
+    m_rrdot_apoxr.addInPlace(pvtMats.m_RRdot_RTF, 0, 14);
 
     // Compute range/range-rate error covariance contribution
     // This is the error covariance of the applied APOs, not the pos/vel/timing covariance itself!

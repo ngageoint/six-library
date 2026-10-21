@@ -69,6 +69,7 @@ struct SIX_SCENE_API AdjustableParams
         TX_ARP_VEL_Z = 5,
         TX_TIME_SCP_COA = 6,
         TX_CLOCK_FREQ_SF = 7,
+
         RX_ARP_X = 8,
         RX_ARP_Y = 9,
         RX_ARP_Z = 10,
@@ -77,6 +78,7 @@ struct SIX_SCENE_API AdjustableParams
         RX_ARP_VEL_Z = 13,
         RX_TIME_SCP_COA = 14,
         RX_CLOCK_FREQ_SF = 15,
+
         BISTATIC_NUM_PARAMS = 16,
         BISTATIC_NUM_CORR_GROUPS = 2
     };

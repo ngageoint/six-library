@@ -83,7 +83,9 @@ int main(int argc, char** argv)
                     data, geom.get()));
             imagePt = data->pixelToImagePoint(pixelLoc);
 
-            C_ILPT_RRdot = projection->computeCompositeErrorNoApo();
+            scene::Vector3 groundPt = projection->imageToScene(imagePt, 0);
+
+            C_ILPT_RRdot = projection->computeCompositeErrorNoApo(geom->getReferencePosition());
             std::cout << "C_ILPT_RRdot Composite No APO:\n"
                       << "[ " << C_ILPT_RRdot(0, 0) << ", " << C_ILPT_RRdot(0, 1) << " ]\n"
                       << "[ " << C_ILPT_RRdot(1, 0) << ", " << C_ILPT_RRdot(1, 1) << " ]\n";
@@ -98,7 +100,7 @@ int main(int argc, char** argv)
                       << "[ " << C_ILPT_RRdot(0, 0) << ", " << C_ILPT_RRdot(0, 1) << " ]\n"
                       << "[ " << C_ILPT_RRdot(1, 0) << ", " << C_ILPT_RRdot(1, 1) << " ]\n";
 
-            C_ILPT_RRdot = projection->computeCompositeErrorApo();
+            C_ILPT_RRdot = projection->computeCompositeErrorApo(geom->getReferencePosition());
             std::cout << "C_ILPT_RRdot Composite APO:\n"
                       << "[ " << C_ILPT_RRdot(0, 0) << ", " << C_ILPT_RRdot(0, 1) << " ]\n"
                       << "[ " << C_ILPT_RRdot(1, 0) << ", " << C_ILPT_RRdot(1, 1) << " ]\n";
@@ -109,7 +111,7 @@ int main(int argc, char** argv)
             double var_hae = math::square(1.5); // 2.25
 
             // Compute image-to-scene error covariance in ECEF (3x3)
-            math::linear::MatrixMxN<3, 3> c_i2s = projection->computeImageToSceneError(C_ILPT_RRdot, c_il_sel, var_hae);
+            math::linear::MatrixMxN<3, 3> c_i2s = projection->computeImageToSceneError(groundPt, C_ILPT_RRdot, c_il_sel, var_hae);
 
             std::cout << "C_I2S ECEF Covariance:\n"
                       << "[ " << c_i2s(0, 0) << ", " << c_i2s(0, 1) << ", " << c_i2s(0, 2) << " ]\n"
@@ -123,7 +125,7 @@ int main(int argc, char** argv)
             c_pt_sel(2, 2) = math::square(0.7); // 0.49
 
             // Compute scene-to-image error covariance in image coordinates (2x2)
-            math::linear::MatrixMxN<2, 2> c_s2i = projection->computeSceneToImageError(C_ILPT_RRdot, c_pt_sel);
+            math::linear::MatrixMxN<2, 2> c_s2i = projection->computeSceneToImageError(groundPt, C_ILPT_RRdot, c_pt_sel);
 
             std::cout << "C_S2I Image Coordinates Covariance:\n"
                       << "[ " << c_s2i(0, 0) << ", " << c_s2i(0, 1) << " ]\n"

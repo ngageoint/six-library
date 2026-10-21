@@ -702,7 +702,7 @@ void checkUnmodeled(std::string& testName, const std::vector<double>& ue, bool n
     TEST_ASSERT_ALMOST_EQ(ue[1], ue[2]);
 }
 
-void checkCovarianceMatrix(std::string& testName, csm::RasterGM& model)
+void checkCovarianceMatrix(std::string& testName, const csm::RasterGM& model)
 {
     for (int i = 0; i < 7; i++)
         TEST_ASSERT_NOT_EQ(model.getParameterCovariance(i, i), 0.);
@@ -867,12 +867,12 @@ MODEL_TEST_CASE(testErrorStatistics1)
 
     auto model = harness.modelFromData(data.get());
 
-    // APOs not specified in metadata so parameter values and covariance matrix
-    // should be empty
-    for (int i = 0; i < 7; i++)
+    // APOs not specified in metadata so should use zeros for APOs and fall back
+    // on non-zero defaults for covariances
+    for (int i = 0; i < model->getNumParameters(); i++)
     {
         TEST_ASSERT_EQ(model->getParameterValue(i), 0.);
-        TEST_ASSERT_EQ(model->getParameterCovariance(i, i), 0.);
+        TEST_ASSERT_NOT_EQ(model->getParameterCovariance(i, i), 0.);
     }
 
     csm::ImageCoord ic(5000.5, 5000.5);
@@ -915,31 +915,37 @@ MODEL_TEST_CASE(testErrorStatistics2)
 
     auto model = harness.modelFromData(data.get());
 
-    csm::ImageCoord ic(5000.5, 5000.5);
+    csm::ImageCoordCovar ic(5000.5, 5000.5, 1., 0.1, 1.);
 
     addComponents(data.get(), six::FrameType::ECF, true);
     auto model_ecf = harness.modelFromData(data.get());
-    std::vector<double> ue_ecf = model_ecf->getUnmodeledError(ic);
-    checkUnmodeled(testName, ue_ecf, true);
+    auto gp_ecf = model_ecf->imageToGround(ic, 0., 10.);
+    checkCovarianceMatrix(testName, *model_ecf.get());
 
     addComponents(data.get(), six::FrameType::RIC_ECF, true);
     auto model_ric_ecf = harness.modelFromData(data.get());
-    std::vector<double> ue_ric_ecf = model_ric_ecf->getUnmodeledError(ic);
-    checkUnmodeled(testName, ue_ric_ecf, true);
+    auto gp_ric_ecf = model_ric_ecf->imageToGround(ic, 0., 10.);
+    checkCovarianceMatrix(testName, *model_ric_ecf.get());
 
     addComponents(data.get(), six::FrameType::RIC_ECI, true);
     auto model_ric_eci = harness.modelFromData(data.get());
-    std::vector<double> ue_ric_eci = model_ric_eci->getUnmodeledError(ic);
-    checkUnmodeled(testName, ue_ric_eci, true);
+    auto gp_ric_eci = model_ric_eci->imageToGround(ic, 0., 10.);
+    checkCovarianceMatrix(testName, *model_ric_eci.get());
 
-    // With errors specified in different frames, the resulting CSM unmodeled
+    // With errors specified in different frames, the resulting ground point
     // error matrices should not match
-    for (int i = 0; i < 4; i++)
-    {
-        TEST_ASSERT_NOT_EQ(ue_ecf[i], ue_ric_ecf[i]);
-        TEST_ASSERT_NOT_EQ(ue_ecf[i], ue_ric_eci[i]);
-        TEST_ASSERT_NOT_EQ(ue_ric_ecf[i], ue_ric_eci[i]);
-    }
+    std::vector<double> gp_ecf_cov(9);
+    std::copy_n(gp_ecf.covariance, 9, gp_ecf_cov.data());
+
+    std::vector<double> gp_ric_ecf_cov(9);
+    std::copy_n(gp_ric_ecf.covariance, 9, gp_ric_ecf_cov.data());
+
+    std::vector<double> gp_ric_eci_cov(9);
+    std::copy_n(gp_ric_eci.covariance, 9, gp_ric_eci_cov.data());
+
+    TEST_ASSERT_TRUE(gp_ecf_cov != gp_ric_ecf_cov);
+    TEST_ASSERT_TRUE(gp_ecf_cov != gp_ric_eci_cov);
+    TEST_ASSERT_TRUE(gp_ric_ecf_cov != gp_ric_eci_cov);
 }
 
 MODEL_TEST_CASE(testAPOs)
@@ -958,12 +964,12 @@ MODEL_TEST_CASE(testAPOs)
     }
     auto model = harness.modelFromData(data.get());
 
-    // APOs not specified in metadata so parameter values and covariance matrix
-    // should be empty
-    for (int i = 0; i < 7; i++)
+    // APOs not specified in metadata so should use zeros for APOs and fall back
+    // on non-zero defaults for covariances
+    for (int i = 0; i < model->getNumParameters(); i++)
     {
         TEST_ASSERT_EQ(model->getParameterValue(i), 0.);
-        TEST_ASSERT_EQ(model->getParameterCovariance(i, i), 0.);
+        TEST_ASSERT_NOT_EQ(model->getParameterCovariance(i, i), 0.);
     }
 
     // Without any error statistics present, and no APOs, CSM unmodeled error
@@ -1015,8 +1021,8 @@ MODEL_TEST_CASE(testAPOs)
         // APOs now specified so should have non-zero parameter values
         TEST_ASSERT_NOT_EQ(model->getParameterValue(i), 0.);
         // Using composite APO covariances so the parameter covariances will be
-        // zeros
-        TEST_ASSERT_EQ(model->getParameterCovariance(i, i), 0.);
+        // small but non-zero values
+        TEST_ASSERT_LESSER(model->getParameterCovariance(i, i), 1e-6);
     }
 
     // The composite errors will be returned as part of unmodeled
@@ -1265,6 +1271,7 @@ MODEL_TEST_CASE(testAdjParams2)
 
 MODEL_TEST_CASE(testErrorPropClosure)
 {
+    // This test is inspired by one found in the GSET software
     TestHarness& harness = TestHarness::getInstance();
     const auto filename = harness.find(modelName, fileName);
     const csm::Plugin& plugin = harness.plugin();
@@ -1274,16 +1281,87 @@ MODEL_TEST_CASE(testErrorPropClosure)
     std::unique_ptr<csm::RasterGM> model(reinterpret_cast<csm::RasterGM*>(
             plugin.constructModelFromISD(isd, modelName)));
 
+    // Sensor covariance must be zeroed out
+    const size_t np = model->getNumParameters();
+    for (size_t i1 = 0; i1 < np; i1++)
+    {
+        for (size_t i2 = 0; i2 < np; i2++)
+        {
+            model->setParameterCovariance(i1, i2, 0.);
+        }
+    }
+
     csm::ImageCoordCovar ic(100., 100., 2., 0.12, 1.5);
     csm::EcefCoordCovar gc = model->imageToGround(ic, 75., 100.);
     csm::ImageCoordCovar ic2 = model->groundToImage(gc);
 
-    TEST_ASSERT_ALMOST_EQ(ic.line, ic2.line);
-    TEST_ASSERT_ALMOST_EQ(ic.samp, ic2.samp);
-    TEST_ASSERT_ALMOST_EQ(ic.covar2d(0, 0), ic2.covar2d(0, 0));
-    TEST_ASSERT_ALMOST_EQ(ic.covar2d(0, 1), ic2.covar2d(0, 1));
-    TEST_ASSERT_ALMOST_EQ(ic.covar2d(1, 0), ic2.covar2d(1, 0));
-    TEST_ASSERT_ALMOST_EQ(ic.covar2d(1, 1), ic2.covar2d(1, 1));
+    constexpr double tol = 1e-6;
+
+    TEST_ASSERT_ALMOST_EQ_EPS(ic.line, ic2.line, tol);
+    TEST_ASSERT_ALMOST_EQ_EPS(ic.samp, ic2.samp, tol);
+    TEST_ASSERT_ALMOST_EQ_EPS(ic.covar2d(0, 1), ic2.covar2d(0, 1), tol);
+    TEST_ASSERT_ALMOST_EQ_EPS(ic.covar2d(0, 0), ic2.covar2d(0, 0), tol);
+    TEST_ASSERT_ALMOST_EQ_EPS(ic.covar2d(1, 0), ic2.covar2d(1, 0), tol);
+    TEST_ASSERT_ALMOST_EQ_EPS(ic.covar2d(1, 1), ic2.covar2d(1, 1), tol);
+}
+
+MODEL_TEST_CASE(testG2IErrorPropConsistency)
+{
+    // This test is inspired by one found in the GSET software
+    TestHarness& harness = TestHarness::getInstance();
+    const auto filename = harness.find(modelName, fileName);
+    const csm::Plugin& plugin = harness.plugin();
+
+    csm::Isd isd = csm::Isd(filename.string());
+
+    std::unique_ptr<csm::RasterGM> model(reinterpret_cast<csm::RasterGM*>(
+            plugin.constructModelFromISD(isd, modelName)));
+
+    csm::EcefCoord refPt = model->getReferencePoint();
+    csm::EcefCoordCovar gp;
+    gp.x = refPt.x;
+    gp.y = refPt.y;
+    gp.z = refPt.z;
+    const double sf = 1.0;
+    gp.covariance[0] = sf * 3.5089483620702071675623301e+02;
+    gp.covariance[1] = sf * -3.6336253267048226689439616e+02;
+    gp.covariance[2] = sf * 3.8943399459752362190556596e+02;
+    gp.covariance[3] = sf * -3.6336253267048226689439616e+02;
+    gp.covariance[4] = sf * 3.7826290269986213843367295e+02;
+    gp.covariance[5] = sf * -4.0496109366748652291789767e+02;
+    gp.covariance[6] = sf * 3.8943399459752362190556596e+02;
+    gp.covariance[7] = sf * -4.0496109366748652291789767e+02;
+    gp.covariance[8] = sf * 4.3587136886444790206951438e+02;
+
+    csm::ImageCoordCovar ic = model->groundToImage(gp);
+    MatrixMxN<2, 2> modelCovar(ic.covariance);
+
+    MatrixMxN<2, 2> ue(model->getUnmodeledError(ic));
+
+    const size_t np = model->getNumParameters();
+
+    math::linear::Matrix2D<double> C_sensor(np, np, model->getCovarianceMatrix());
+
+    math::linear::Matrix2D<double> J_is(2, np);
+    auto csp = model->computeAllSensorPartials(gp);
+    for (size_t ii = 0; ii < np; ii++)
+    {
+        J_is(0, ii) = csp[ii].first;
+        J_is(1, ii) = csp[ii].second;
+    }
+
+    MatrixMxN<2, 3> J_ig(model->computeGroundPartials(gp));
+
+    auto prod1 = J_is * C_sensor * J_is.transpose();
+    auto prod2 = J_ig * MatrixMxN<3, 3>(gp.covariance) * J_ig.transpose();
+
+    auto sum = prod1 + prod2;
+
+    const double tol = 1e-6;
+    TEST_ASSERT_ALMOST_EQ_EPS(sum(0, 0), modelCovar(0, 0), tol);
+    TEST_ASSERT_ALMOST_EQ_EPS(sum(0, 1), modelCovar(0, 1), tol);
+    TEST_ASSERT_ALMOST_EQ_EPS(sum(1, 0), modelCovar(1, 0), tol);
+    TEST_ASSERT_ALMOST_EQ_EPS(sum(1, 1), modelCovar(1, 1), tol);
 }
 
 MODEL_TEST_CASE(testImageIdentifier)
@@ -1343,6 +1421,10 @@ TEST_MAIN(
 
     TEST_CHECK_MODEL(testErrorPropClosure, siddModel, "cropped_sidd.nitf");
     TEST_CHECK_MODEL(testErrorPropClosure, sicdModel, "cropped_sicd_120.nitf");
+    TEST_CHECK_MODEL(testErrorPropClosure, sicdModel, "example-sicd-1.5.xml");
+
+    TEST_CHECK_MODEL(testG2IErrorPropConsistency, sicdModel, "cropped_sicd_120.nitf");
+    TEST_CHECK_MODEL(testG2IErrorPropConsistency, sicdModel, "example-sicd-1.5.xml");
 
     TEST_CHECK_MODEL(testImageIdentifier, siddModel, "cropped_sidd.nitf");
     TEST_CHECK_MODEL(testImageIdentifier, sicdModel, "cropped_sicd_120.nitf");

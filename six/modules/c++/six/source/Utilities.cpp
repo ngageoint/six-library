@@ -100,14 +100,23 @@ void getBistaticSensorCovariance(const six::BistaticPosVelError& posVelError,
     sensorCovar.addInPlace(posVelError.txPVCov, 0, 0);
 
     // RcvAPC position & velocity error covariance matrix.
-    sensorCovar.addInPlace(posVelError.rcvPVCov, 6, 6);
+    sensorCovar.addInPlace(posVelError.rcvPVCov, 8, 8);
 
     // Tx PV error/ Rcv PV error cross covariance matrix.
-    sensorCovar.addInPlace(posVelError.txRcvPVXCov, 0, 6);
-    sensorCovar.addInPlace(posVelError.txRcvPVXCov.transpose(), 6, 0); // symmetric matrix
+    sensorCovar.addInPlace(posVelError.txRcvPVXCov, 0, 8);
+    sensorCovar.addInPlace(posVelError.txRcvPVXCov.transpose(), 8, 0); // symmetric matrix
 
     // Transmit & receive timing error covariance matrix.
-    sensorCovar.addInPlace(radarSensor.txRcvTimeFreq, 12, 12);
+    for (int i1 = 0; i1 < 2; i1++)
+    {
+        for (int i2 = 0; i2 < 2; i2++)
+        {
+            sensorCovar(6 + i1, 6 + i2) = radarSensor.txRcvTimeFreq(i1, i2);
+            sensorCovar(14 + i1, 14 + i2) = radarSensor.txRcvTimeFreq(2 + i1, 2 + i2);
+            sensorCovar(6 + i1, 14 + i2) = radarSensor.txRcvTimeFreq(i1, 2 + i2);
+            sensorCovar(14 + i1, 6 + i2) = radarSensor.txRcvTimeFreq(2 + i1, i2);
+        }
+    }
 }
 
 math::linear::MatrixMxN<2, 2> stdToCovMat(double std1, double std2, double corrCoef)

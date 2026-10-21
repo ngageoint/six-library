@@ -72,6 +72,9 @@ std::string AdjustableParams::name(ParamsEnum param) const
 
 std::string AdjustableParams::units(ParamsEnum param) const
 {
+    // These unit names should match NGA.STND.0017 whenever possible.  See
+    // section 5.11.20 documenting this function interface for the suggested
+    // list.
     if (type == MONOSTATIC)
     {
         switch (param)
@@ -83,7 +86,7 @@ std::string AdjustableParams::units(ParamsEnum param) const
         case MONO_ARP_VEL_X:
         case MONO_ARP_VEL_Y:
         case MONO_ARP_VEL_Z:
-            return "m/s";
+            return "m/sec";
         case MONO_RANGE_BIAS:
             return "m";
         default:
@@ -100,9 +103,9 @@ std::string AdjustableParams::units(ParamsEnum param) const
     case TX_ARP_VEL_X:
     case TX_ARP_VEL_Y:
     case TX_ARP_VEL_Z:
-        return "m/s";
+        return "m/sec";
     case TX_TIME_SCP_COA:
-        return "s";
+        return "sec";
     case TX_CLOCK_FREQ_SF:
         return "unitless";
     case RX_ARP_X:
@@ -112,9 +115,9 @@ std::string AdjustableParams::units(ParamsEnum param) const
     case RX_ARP_VEL_X:
     case RX_ARP_VEL_Y:
     case RX_ARP_VEL_Z:
-        return "m/s";
+        return "m/sec";
     case RX_TIME_SCP_COA:
-        return "s";
+        return "sec";
     case RX_CLOCK_FREQ_SF:
         return "unitless";
     default:
