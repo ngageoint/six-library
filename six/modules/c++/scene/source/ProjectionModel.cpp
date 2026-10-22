@@ -956,7 +956,7 @@ ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivit
     const double Col_SS = 1.6700387835765;
 
     // Get base image location corresponding to pt0
-    types::RowCol<double> il0 = sceneToImage(pt0); // SAMH APPLY APOS?
+    types::RowCol<double> il0 = sceneToImage(pt0);
 
     // 11.4.1 Compute IL1x and IL1y (Vol 3. pg 117)
     // Select increments in row and column coordinates (pg. 117 "suggested value:")
@@ -973,15 +973,15 @@ ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivit
 
     // (1) Compute the monostatic COA projection set for image location IL10.
     // Apply APOs if available and if applied to the COA projection set for IL0.
-    // SAMH WE NEED TO APPLY APOs
 
     // (1) Apply APOs if available and if applied to the COA projection set for IL0. (Vol 3. pg 120)
     const double tCOA_0 = mTimeCOAPoly(il0.row, il0.col);
-    const Vector3 arpCOA_0 = mARPPoly(tCOA_0);
-    const Vector3 velCOA_0 = mARPVelPoly(tCOA_0);
+    Vector3 arpCOA_0 = mARPPoly(tCOA_0);
+    Vector3 velCOA_0 = mARPVelPoly(tCOA_0);
     double r_0, rDot_0;
 
     computeContour(arpCOA_0, velCOA_0, tCOA_0, il0, &r_0, &rDot_0);
+    imageToSceneAdjustment(getBlankParameters(), tCOA_0, r_0, arpCOA_0, velCOA_0);
 
     Vector3 uPT = arpCOA_0 - pt0;
     uPT.normalize();
@@ -989,13 +989,13 @@ ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivit
 
     // (1) Compute the monostatic COA projection set for image location IL1x.
     // Apply APOs if available and if applied to the COA projection set for IL0.
-    // SAMH WE NEED TO APPLY APOs
     const double tCOA_1x = mTimeCOAPoly(il1x.row, il1x.col);
-    const Vector3 arpCOA_1x = mARPPoly(tCOA_1x);
-    const Vector3 velCOA_1x = mARPVelPoly(tCOA_1x);
+    Vector3 arpCOA_1x = mARPPoly(tCOA_1x);
+    Vector3 velCOA_1x = mARPVelPoly(tCOA_1x);
     double r_1x, rDot_1x;
 
     computeContour(arpCOA_1x, velCOA_1x, tCOA_1x, il1x, &r_1x, &rDot_1x);
+    imageToSceneAdjustment(getBlankParameters(), tCOA_1x, r_1x, arpCOA_1x, velCOA_1x);
 
     // (2) Compute the change in ARP COA position and velocity for image
     // location IL1x relative to IL0.
@@ -1009,13 +1009,13 @@ ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivit
 
     // (4) Compute the monostatic COA projection set for image location IL1y.
     // Apply APOs if available and if applied to the COA projection set for IL0.
-    // SAMH WE NEED TO APPLY APOs
     const double tCOA_1y = mTimeCOAPoly(il1y.row, il1y.col);
-    const Vector3 arpCOA_1y = mARPPoly(tCOA_1y);
-    const Vector3 velCOA_1y = mARPVelPoly(tCOA_1y);
+    Vector3 arpCOA_1y = mARPPoly(tCOA_1y);
+    Vector3 velCOA_1y = mARPVelPoly(tCOA_1y);
     double r_1y, rDot_1y;
 
     computeContour(arpCOA_1y, velCOA_1y, tCOA_1y, il1y, &r_1y, &rDot_1y);
+    imageToSceneAdjustment(getBlankParameters(), tCOA_1y, r_1y, arpCOA_1y, velCOA_1y);
 
     // (5) Compute the change in ARP COA position and velocity for image
     // location IL1y relative to IL0.
@@ -1042,7 +1042,6 @@ ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivit
 
     // (1) Compute the 2 x 2 matrices that relate changes in image location
     // delta_IL to changes in slant plane projection point delta_SPXY.
-    // SAMH Unfortunatley we need to call this function here...
     SlantPlaneSensitivityMatrices sp_mats = computeSlantPlaneSensitivityMatrices(pt0, u_gpn0);
 
     math::linear::MatrixMxN<2, 2> m_SPXY_IL = sp_mats.m_SPXY_RRdot * m_RRdot_IL;
@@ -1229,7 +1228,7 @@ void ProjectionModel::populateUniformErrorModel()
     mUniformUnmodeledRRdot.scale(0.);
     mUniformUnmodeledIL.scale(0);
 
-    if (mAdjustableParams.hasValues() && mErrors.mApoErrorCovar.normSq() != 0.)
+    if (mErrors.mApoErrorCovar.normSq() != 0.)
     {
         mUniformErrorCovariance.addInPlace(subsetMatrix<6, 8>(mErrors.mApoErrorCovar));
         double timeVariance = mErrors.mApoErrorCovar(6, 6) + mErrors.mApoErrorCovar(7, 7);
@@ -1238,7 +1237,7 @@ void ProjectionModel::populateUniformErrorModel()
             (math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC / 2.) *
             (math::Constants::SPEED_OF_LIGHT_METERS_PER_SEC / 2.);
     }
-    else if (mAdjustableParams.hasValues() && mErrors.mCompositeApoErrorCovar.normSq() != 0.)
+    else if (mErrors.mCompositeApoErrorCovar.normSq() != 0.)
     {
         mUniformUnmodeledRgAz = mErrors.mCompositeApoErrorCovar;
     }
@@ -1934,9 +1933,22 @@ void ProjectionModel::computeAPCPosVel(
     Vector3& rxPosCOA,
     Vector3& rxVelCOA) const
 {
-    // 1. Compute scalar time using a local variable
+    // 1. Compute scalar time
     tCOA = mTimeCOAPoly(imageGridPoint.row, imageGridPoint.col);
 
+    return computeAPCPosVel(tCOA, txCOA, rxCOA, grpCOA, txPosCOA, txVelCOA, rxPosCOA, rxVelCOA);
+}
+
+void ProjectionModel::computeAPCPosVel(
+    const double& tCOA,
+    double& txCOA,
+    double& rxCOA,
+    Vector3& grpCOA,
+    Vector3& txPosCOA,
+    Vector3& txVelCOA,
+    Vector3& rxPosCOA,
+    Vector3& rxVelCOA) const
+{
     // (1) Compute GRP position at time localTCOA
     grpCOA = mGRPPoly(tCOA);
 
@@ -1994,14 +2006,10 @@ void ProjectionModel::computePTRRdotParamsFromDoc(
 
     // (4) (5)  bistatic pointing vector, derivative, and slant plane normal
     // can also be computed here using mLookDir if we need to use this later.
-    Vector3 tempBPPT = 0.5 * (uTxPT + uRxPT);
-    Vector3 tempBPDotPT = 0.5 * (uTxDotPT + uRxDotPT);
-    Vector3 tempUSPNPT = static_cast<double>(mLookDir) * math::linear::cross(tempBPPT, tempBPDotPT);
-    tempUSPNPT.normalize();
-
-    bPPT = tempBPPT;
-    bPDotPT = tempBPDotPT;
-    uSPNPT = tempUSPNPT;
+    bPPT = 0.5 * (uTxPT + uRxPT);
+    bPDotPT = 0.5 * (uTxDotPT + uRxDotPT);
+    uSPNPT = static_cast<double>(mLookDir) * math::linear::cross(bPPT, bPDotPT);
+    uSPNPT.normalize();
 }
 
 // 5.3.1 Scene Point Range & Range Rate Parameters (Vol 3. pg 64)
@@ -2313,7 +2321,7 @@ ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivit
     const double Col_SS = 1.0;
 
     // Get base image location corresponding to pt0
-    types::RowCol<double> il0 = sceneToImage(pt0); // SAMH APPLY APOS?
+    types::RowCol<double> il0 = sceneToImage(pt0);
 
     // 11.4.1 Compute IL1x and IL1y (Vol 3. pg 117)
     // Select increments in row and column coordinates (pg. 117 "suggested value:")
@@ -2330,7 +2338,6 @@ ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivit
 
     // (1) Compute the bistatic COA projection set for image location IL10.
     // Apply APOs if available and if applied to the COA projection set for IL0.
-    // SAMH WE NEED TO APPLY APOs
     double tCOA_0, txCOA_0, rxCOA_0;
     Vector3 grpCOA_0;
     Vector3 xmt_0COA, vxmt_0COA, rcv_0COA, vrcv_0COA;
@@ -2342,11 +2349,14 @@ ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivit
 
     // (1) Apply APOs if available and if applied to the COA projection set for IL0. (Vol 3. pg 120)
     computeContour(il0, &rAvgCOA_0, &rDotAvgCOA_0);
+    imageToSceneAdjustment(getBlankParameters(),
+                           tCOA_0, txCOA_0, rxCOA_0,
+                           rAvgCOA_0, rDotAvgCOA_0,
+                           xmt_0COA, vxmt_0COA, rcv_0COA, vrcv_0COA);
 
     // 11.4.3 Collect Type = Bistatic (Vol 3. pg 120)
     // (1) Compute the bistatic COA projection set for image location IL1x.
     // Apply APOs if available and if applied to the COA projection set for IL0.
-    // SAMH WE NEED TO APPLY APOs
     double tCOA_1x, txCOA_1x, rxCOA_1x;
     Vector3 grpCOA_1x;
     Vector3 xmt_1xCOA, vxmt_1xCOA, rcv_1xCOA, vrcv_1xCOA;
@@ -2355,6 +2365,10 @@ ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivit
     double rAvgCOA_1x, rDotAvgCOA_1x;
 
     computeContour(il1x, &rAvgCOA_1x, &rDotAvgCOA_1x);
+    imageToSceneAdjustment(getBlankParameters(),
+                           tCOA_1x, txCOA_1x, rxCOA_1x,
+                           rAvgCOA_1x, rDotAvgCOA_1x,
+                           xmt_1xCOA, vxmt_1xCOA, rcv_1xCOA, vrcv_1xCOA);
 
     // (2) Compute the change in APC COA positions and velocities for image
     // location IL1x relative to IL0.
@@ -2391,6 +2405,10 @@ ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivit
     double rAvgCOA_1y, rDotAvgCOA_1y;
 
     computeContour(il1y, &rAvgCOA_1y, &rDotAvgCOA_1y);
+    imageToSceneAdjustment(getBlankParameters(),
+                           tCOA_1y, txCOA_1y, rxCOA_1y,
+                           rAvgCOA_1y, rDotAvgCOA_1y,
+                           xmt_1yCOA, vxmt_1yCOA, rcv_1yCOA, vrcv_1yCOA);
 
     // (5) Compute the change in APC COA positions and velocities for
     // image location IL1y relative to IL0. (Vol 3 pg. 121)
@@ -2423,7 +2441,6 @@ ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivit
 
     // (1) Compute the 2 x 2 matrices that relate changes in image location
     // delta_IL to changes in slant plane projection point delta_SPXY.
-    // SAMH Unfortunatley we need to call this function here...
     SlantPlaneSensitivityMatrices sp_mats = computeSlantPlaneSensitivityMatrices(pt0, u_gpn0);
 
     MatrixMxN<2, 2> m_SPXY_IL = sp_mats.m_SPXY_RRdot * m_RRdot_IL;
@@ -2550,12 +2567,11 @@ void ProjectionModel::populateUniformErrorModel()
     mUniformErrorCovariance.scale(0.);
     mUniformUnmodeledRRdot.scale(0.);
 
-    if (mAdjustableParams.hasValues() && mErrors.mBistaticApoErrorCovar.normSq() != 0.)
+    if (mErrors.mBistaticApoErrorCovar.normSq() != 0.)
     {
-        // TODO: should this allow APO covariances to be used even if APOs are zeros?
         mUniformErrorCovariance = mErrors.mBistaticApoErrorCovar;
     }
-    else if (mAdjustableParams.hasValues() && mErrors.mBistaticCompositeApoErrorCovar.normSq() != 0.)
+    else if (mErrors.mBistaticCompositeApoErrorCovar.normSq() != 0.)
     {
         mUniformUnmodeledRRdot = mErrors.mBistaticCompositeApoErrorCovar;
     }
@@ -2933,7 +2949,7 @@ math::linear::MatrixMxN<2, 2> ProjectionModel::computeComponentErrorApo(const Ve
     // Check if bistatic sensor error covariance is populated
     if (mErrors.mBistaticApoErrorCovar.normSq() == 0.0)
     {
-        return c_ilpt_rgaz; // SAMH this probably isn't how we want to handle this
+        return c_ilpt_rgaz;
     }
 
     // (1) Form the 2 x 16 sensitivity matrix M_APOXRR_Rdot. ( Vol 3 pg 148 )

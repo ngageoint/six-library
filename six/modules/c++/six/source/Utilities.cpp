@@ -893,7 +893,6 @@ void six::getErrors(const ErrorStatistics* errorStats,
 
 
             // Handle optional decorrelation parameters if target fields exist:
-            // SAMH these don't exist in our data so we can't test
             if (radarSensor.txRcvTimeFreqDecorr.get())
             {
                 const auto& decorr = *radarSensor.txRcvTimeFreqDecorr;

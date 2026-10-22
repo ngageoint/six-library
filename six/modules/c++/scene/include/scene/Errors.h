@@ -66,7 +66,6 @@ struct SIX_SCENE_API Errors
     math::linear::MatrixMxN<16, 16> mBistaticApoErrorCovar = 0.0;
     math::linear::MatrixMxN<2, 2> mBistaticCompositeApoErrorCovar = 0.0;
 
-    // SAMH we can't test these yet, not included in bistatic_small.sicd
     // Bistatic time/frequency decorrelation parameters (Vol 1 Table 3-12 pg 66)
     double mTxTimeCorrCoefZero = 0.0;
     double mTxTimeDecorrRate = 0.0;

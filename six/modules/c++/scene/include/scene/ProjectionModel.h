@@ -852,6 +852,16 @@ public:
         Vector3& rxPosCOA,
         Vector3& rxVelCOA) const;
 
+    void computeAPCPosVel(
+        const double& tCOA,
+        double& txCOA,
+        double& rxCOA,
+        Vector3& grpCOA,
+        Vector3& txPosCOA,
+        Vector3& txVelCOA,
+        Vector3& rxPosCOA,
+        Vector3& rxVelCOA) const;
+
     // 5.3.1 Scene Point Range & Range Rate Parameters (Vol 3. pg 64), works more closely to the doc
     void computePTRRdotParamsFromDoc(
         const Vector3& pt,
@@ -984,7 +994,6 @@ protected:
     math::poly::TwoD<double> mTimeCOAPoly;
 
     MatrixMxN<16, 16> mUniformErrorCovariance;
-    MatrixMxN<2, 2> mUniformUnmodeledRgAz;
     MatrixMxN<2, 2> mUniformUnmodeledRRdot;
     MatrixMxN<2, 2> mUniformUnmodeledIL;
 

@@ -1153,8 +1153,35 @@ SIXSensorModel::getSensorPosition(const csm::ImageCoord& imagePt) const
     try
     {
         const double time = mProjection->computeImageTime(fromPixel(imagePt));
+
         auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
-        return toEcefCoord(monoProj->computeARPPosition(time));
+        auto* biProj = dynamic_cast<scene::bistatic::ProjectionModel*>(mProjection.get());
+
+        if (monoProj)
+        {
+            return toEcefCoord(monoProj->computeARPPosition(time));
+        }
+        else if (biProj)
+        {
+            Vector3 grpCOA;
+            Vector3 txPosCOA, txVelCOA;
+            Vector3 rxPosCOA, rxVelCOA;
+            double tCOA, txCOA, rxCOA;
+
+            biProj->computeAPCPosVel(tCOA, txCOA, rxCOA,
+                                     grpCOA,
+                                     txPosCOA, txVelCOA,
+                                     rxPosCOA, rxVelCOA);
+
+            Vector3 bistaticPos = (txPosCOA + rxPosCOA) / 2.;
+            return toEcefCoord(bistaticPos);
+        }
+        else
+        {
+            throw csm::Error(csm::Error::UNKNOWN_ERROR,
+                    "Unrecognized collection type",
+                    "SIXSensorModel::getSensorPosition");
+        }
     }
     catch (const except::Exception& ex)
     {
@@ -1169,7 +1196,33 @@ csm::EcefCoord SIXSensorModel::getSensorPosition(double time) const
     try
     {
         auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
-        return toEcefCoord(monoProj->computeARPPosition(time));
+        auto* biProj = dynamic_cast<scene::bistatic::ProjectionModel*>(mProjection.get());
+
+        if (monoProj)
+        {
+            return toEcefCoord(monoProj->computeARPPosition(time));
+        }
+        else if (biProj)
+        {
+            Vector3 grpCOA;
+            Vector3 txPosCOA, txVelCOA;
+            Vector3 rxPosCOA, rxVelCOA;
+            double tCOA, txCOA, rxCOA;
+
+            biProj->computeAPCPosVel(tCOA, txCOA, rxCOA,
+                                     grpCOA,
+                                     txPosCOA, txVelCOA,
+                                     rxPosCOA, rxVelCOA);
+
+            Vector3 bistaticPos = (txPosCOA + rxPosCOA) / 2.;
+            return toEcefCoord(bistaticPos);
+        }
+        else
+        {
+            throw csm::Error(csm::Error::UNKNOWN_ERROR,
+                    "Unrecognized collection type",
+                    "SIXSensorModel::getSensorPosition");
+        }
     }
     catch (const except::Exception& ex)
     {
@@ -1185,8 +1238,35 @@ SIXSensorModel::getSensorVelocity(const csm::ImageCoord& imagePt) const
     try
     {
         const double time = mProjection->computeImageTime(fromPixel(imagePt));
+
         auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
-        return toEcefVector(monoProj->computeARPVelocity(time));
+        auto* biProj = dynamic_cast<scene::bistatic::ProjectionModel*>(mProjection.get());
+
+        if (monoProj)
+        {
+            return toEcefVector(monoProj->computeARPPosition(time));
+        }
+        else if (biProj)
+        {
+            Vector3 grpCOA;
+            Vector3 txPosCOA, txVelCOA;
+            Vector3 rxPosCOA, rxVelCOA;
+            double tCOA, txCOA, rxCOA;
+
+            biProj->computeAPCPosVel(tCOA, txCOA, rxCOA,
+                                     grpCOA,
+                                     txPosCOA, txVelCOA,
+                                     rxPosCOA, rxVelCOA);
+
+            Vector3 bistaticVel = (txVelCOA + rxVelCOA) / 2.;
+            return toEcefVector(bistaticVel);
+        }
+        else
+        {
+            throw csm::Error(csm::Error::UNKNOWN_ERROR,
+                    "Unrecognized collection type",
+                    "SIXSensorModel::getSensorPosition");
+        }
     }
     catch (const except::Exception& ex)
     {
@@ -1201,7 +1281,33 @@ csm::EcefVector SIXSensorModel::getSensorVelocity(double time) const
     try
     {
         auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
-        return toEcefVector(monoProj->computeARPVelocity(time));
+        auto* biProj = dynamic_cast<scene::bistatic::ProjectionModel*>(mProjection.get());
+
+        if (monoProj)
+        {
+            return toEcefVector(monoProj->computeARPPosition(time));
+        }
+        else if (biProj)
+        {
+            Vector3 grpCOA;
+            Vector3 txPosCOA, txVelCOA;
+            Vector3 rxPosCOA, rxVelCOA;
+            double tCOA, txCOA, rxCOA;
+
+            biProj->computeAPCPosVel(tCOA, txCOA, rxCOA,
+                                     grpCOA,
+                                     txPosCOA, txVelCOA,
+                                     rxPosCOA, rxVelCOA);
+
+            Vector3 bistaticVel = (txVelCOA + rxVelCOA) / 2.;
+            return toEcefVector(bistaticVel);
+        }
+        else
+        {
+            throw csm::Error(csm::Error::UNKNOWN_ERROR,
+                    "Unrecognized collection type",
+                    "SIXSensorModel::getSensorPosition");
+        }
     }
     catch (const except::Exception& ex)
     {
