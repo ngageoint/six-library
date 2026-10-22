@@ -125,6 +125,12 @@ public:
         mParameterCovariance(idx1, idx2) = cov;
     }
 
+    /* Model state version */
+    size_t getStateVersion()
+    {
+        return mStateVersion;
+    }
+
 protected:
     std::string initializeFromString(const std::string& stateString);
 

@@ -653,6 +653,8 @@ protected:
     virtual std::string getXmlString() const = 0;
     void reinitialize(SIXSensorModelState& state);
 
+    math::linear::MatrixMxN<7, 7> getSensorCovarianceV1();
+
 protected:
     virtual const six::ErrorStatistics* getErrorStatisticsBlock() const = 0;
 

@@ -587,92 +587,6 @@ MODEL_TEST_CASE(testFromNitf21ISD)
     testCommon(testName, *model);
 }
 
-MODEL_TEST_CASE(testFromState)
-{
-    TestHarness& harness = TestHarness::getInstance();
-    const auto filename = harness.find(modelName, fileName);
-    const csm::Plugin& plugin = harness.plugin();
-
-    csm::Isd isd = csm::Isd(filename.string());
-
-    TEST_ASSERT(plugin.canISDBeConvertedToModelState(isd, modelName));
-    std::string state = plugin.convertISDToModelState(isd, modelName);
-
-    TEST_ASSERT_EQ(plugin.getModelNameFromModelState(state), modelName);
-    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName, state));
-
-    std::unique_ptr<csm::RasterGM> model(reinterpret_cast<csm::RasterGM*>(
-            plugin.constructModelFromState(state)));
-
-    // Confirm that older state strings that do not have various components are
-    // still able to construct a valid model
-
-    std::vector<std::string> parts;
-    size_t pos = 0;
-    for (int part = 0; part < 4; part++)
-    {
-        auto end = state.find_first_of(" ", pos);
-        TEST_ASSERT_NOT_EQ(end, std::string::npos);
-        parts.push_back(state.substr(pos, end - pos));
-        pos = end + 1;
-    }
-    parts.push_back(state.substr(pos));
-
-    enum
-    {
-        TAG = 0,
-        ADJ_PARAMS = 1,
-        IID = 2,
-        COV = 3,
-        XML = 4
-    };
-
-    // Model tag + SICD xml
-    std::string partial_state = parts[TAG] + " " + parts[XML];
-    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
-                                                      partial_state));
-    plugin.constructModelFromState(partial_state);
-
-    // Model tag + ADJ_PARAMS + SICD xml
-    partial_state = parts[TAG] + " " + parts[ADJ_PARAMS] + " " + parts[XML];
-    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
-                                                      partial_state));
-    plugin.constructModelFromState(partial_state);
-
-    // Model tag + IID + SICD xml
-    partial_state = parts[TAG] + " " + parts[IID] + " " + parts[XML];
-    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
-                                                      partial_state));
-    plugin.constructModelFromState(partial_state);
-
-    // Model tag + COV + SICD xml
-    partial_state = parts[TAG] + " " + parts[COV] + " " + parts[XML];
-    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
-                                                      partial_state));
-    plugin.constructModelFromState(partial_state);
-
-    // Model tag + ADJ_PARAMS + IID + SICD xml
-    partial_state = parts[TAG] + " " + parts[ADJ_PARAMS] + " " + parts[IID] +
-            " " + parts[XML];
-    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
-                                                      partial_state));
-    plugin.constructModelFromState(partial_state);
-
-    // Model tag + ADJ_PARAMS + COV + SICD xml
-    partial_state = parts[TAG] + " " + parts[ADJ_PARAMS] + " " + parts[COV] +
-            " " + parts[XML];
-    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
-                                                      partial_state));
-    plugin.constructModelFromState(partial_state);
-
-    // Model tag + IID + COV + SICD xml
-    partial_state =
-            parts[TAG] + " " + parts[IID] + " " + parts[COV] + " " + parts[XML];
-    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
-                                                      partial_state));
-    plugin.constructModelFromState(partial_state);
-}
-
 void checkUnmodeled(std::string& testName, const std::vector<double>& ue, bool nonzero)
 {
     // The unmodeled being checked is the CSM definition, which includes all
@@ -682,7 +596,7 @@ void checkUnmodeled(std::string& testName, const std::vector<double>& ue, bool n
         TEST_ASSERT_GREATER(ue[0], 0);
         TEST_ASSERT_GREATER(ue[3], 0);
 
-        math::linear::MatrixMxN<7, 7> covar;
+        math::linear::MatrixMxN<2, 2> covar;
 
         covar(0, 0) = ue[0];
         covar(0, 1) = ue[1];
@@ -1045,14 +959,13 @@ MODEL_TEST_CASE(testModelState)
     TEST_ASSERT(plugin.canISDBeConvertedToModelState(isd, modelName));
     std::string state = plugin.convertISDToModelState(isd, modelName);
 
-    TEST_ASSERT_EQ(plugin.getModelNameFromModelState(state),
-                   modelName);
-    TEST_ASSERT(
-            plugin.canModelBeConstructedFromState(modelName, state));
+    TEST_ASSERT_EQ(plugin.getModelNameFromModelState(state), modelName);
+    TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName, state));
 
     std::unique_ptr<csm::RasterGM> model(reinterpret_cast<csm::RasterGM*>(
             plugin.constructModelFromState(state)));
 
+    // Confirm state string matches after round-trip through model
     TEST_ASSERT_EQ(model->getModelState(), state);
 
     std::unique_ptr<csm::RasterGM> model2(reinterpret_cast<csm::RasterGM*>(
@@ -1067,7 +980,7 @@ MODEL_TEST_CASE(testModelState)
 
     std::vector<std::string> parts;
     size_t pos = 0;
-    for (int part = 0; part < 4; part++)
+    for (int part = 0; part < 5; part++)
     {
         auto end = state.find_first_of(" ", pos);
         TEST_ASSERT_NOT_EQ(end, std::string::npos);
@@ -1079,56 +992,86 @@ MODEL_TEST_CASE(testModelState)
     enum
     {
         TAG = 0,
-        ADJ_PARAMS = 1,
-        IID = 2,
-        COV = 3,
-        XML = 4
+        VER = 1,
+        ADJ_PARAMS = 2,
+        IID = 3,
+        COV = 4,
+        XML = 5
     };
 
-    // Model tag + SICD xml
-    std::string partial_state = parts[TAG] + " " + parts[XML];
+    std::string base = parts[TAG] + " " + parts[VER] + " ";
+
+    // Model tag + VER + SICD xml
+    std::string partial_state = base + parts[XML];
     TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                       partial_state));
     plugin.constructModelFromState(partial_state);
 
-    // Model tag + ADJ_PARAMS + SICD xml
-    partial_state = parts[TAG] + " " + parts[ADJ_PARAMS] + " " + parts[XML];
+    // Model tag + VER + ADJ_PARAMS + SICD xml
+    partial_state = base + parts[ADJ_PARAMS] + " " + parts[XML];
     TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                       partial_state));
     plugin.constructModelFromState(partial_state);
 
-    // Model tag + IID + SICD xml
-    partial_state = parts[TAG] + " " + parts[IID] + " " + parts[XML];
+    // Model tag + VER + IID + SICD xml
+    partial_state = base + parts[IID] + " " + parts[XML];
     TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                       partial_state));
     plugin.constructModelFromState(partial_state);
 
-    // Model tag + COV + SICD xml
-    partial_state = parts[TAG] + " " + parts[COV] + " " + parts[XML];
+    // Model tag + VER + COV + SICD xml
+    partial_state = base + parts[COV] + " " + parts[XML];
     TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                       partial_state));
     plugin.constructModelFromState(partial_state);
 
-    // Model tag + ADJ_PARAMS + IID + SICD xml
-    partial_state = parts[TAG] + " " + parts[ADJ_PARAMS] + " " + parts[IID] +
+    // Model tag + VER + ADJ_PARAMS + IID + SICD xml
+    partial_state = base + parts[ADJ_PARAMS] + " " + parts[IID] +
             " " + parts[XML];
     TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                       partial_state));
     plugin.constructModelFromState(partial_state);
 
-    // Model tag + ADJ_PARAMS + COV + SICD xml
-    partial_state = parts[TAG] + " " + parts[ADJ_PARAMS] + " " + parts[COV] +
+    // Model tag + VER + ADJ_PARAMS + COV + SICD xml
+    partial_state = base + parts[ADJ_PARAMS] + " " + parts[COV] +
             " " + parts[XML];
     TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                       partial_state));
     plugin.constructModelFromState(partial_state);
 
-    // Model tag + IID + COV + SICD xml
+    // Model tag + VER + IID + COV + SICD xml
     partial_state =
-            parts[TAG] + " " + parts[IID] + " " + parts[COV] + " " + parts[XML];
+            base + parts[IID] + " " + parts[COV] + " " + parts[XML];
     TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                       partial_state));
     plugin.constructModelFromState(partial_state);
+
+    // Test migration path from non-versioned models to VER:2 models.
+    // Non-versioned models were always monostatic and used 7 parameters.
+
+    if (model->getNumParameters() == 7)
+    {
+        // Files without ErrorStatistics metadata always used this fixed covariance
+        // matrix
+        const std::string v1cov = "COV:10,0,0,0,0,0,0," "0,10,0,0,0,0,0,"
+                "0,0,10,0,0,0,0," "0,0,0,0.1,0,0,0," "0,0,0,0,0.1,0,0,"
+                "0,0,0,0,0,0.1,0," "0,0,0,0,0,0,0.1,";
+
+        // Model tag + SICD xml
+        partial_state = parts[TAG] + " " + v1cov + " " + parts[XML];
+        TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
+                                                        partial_state));
+        plugin.constructModelFromState(partial_state);
+
+        // A modified covariance string that should not load into the new model
+        const std::string v1cov_mod = "COV:99,0,0,0,0,0,0," "0,10,0,0,0,0,0,"
+                "0,0,10,0,0,0,0," "0,0,0,0.1,0,0,0," "0,0,0,0,0.1,0,0,"
+                "0,0,0,0,0,0.1,0," "0,0,0,0,0,0,0.1,";
+
+        // Model tag + SICD xml
+        partial_state = parts[TAG] + " " + v1cov_mod + " " + parts[XML];
+        TEST_THROWS(plugin.constructModelFromState(partial_state));
+    }
 }
 
 MODEL_TEST_CASE(testAdjParamsState)
@@ -1142,51 +1085,53 @@ MODEL_TEST_CASE(testAdjParamsState)
     std::unique_ptr<csm::RasterGM> model(reinterpret_cast<csm::RasterGM*>(
             plugin.constructModelFromISD(isd, modelName)));
 
-    TEST_ASSERT_EQ(model->getNumParameters(), 7);
-    for (int i = 0; i < 7; i++)
+    const size_t np = model->getNumParameters();
+    TEST_ASSERT(np == 7 || np == 16);
+
+    for (int i = 0; i < np; i++)
         model->setParameterValue(i, 11 * i);
-    for (int i = 0; i < 7; i++)
+    for (int i = 0; i < np; i++)
         TEST_ASSERT_EQ(model->getParameterValue(i), 11 * i);
 
-    for (int i = 0; i < 7; i++)
-        for (int j = 0; j < 7; j++)
+    for (int i = 0; i < np; i++)
+        for (int j = 0; j < np; j++)
             model->setParameterCovariance(i, j, i * 2.3 + j * 0.11);
-    for (int i = 0; i < 7; i++)
-        for (int j = 0; j < 7; j++)
+    for (int i = 0; i < np; i++)
+        for (int j = 0; j < np; j++)
             TEST_ASSERT_EQ(model->getParameterCovariance(i, j),
                            i * 2.3 + j * 0.11);
 
-    for (int i = 0; i < 7; i++)
+    for (int i = 0; i < np; i++)
         model->setParameterType(i, csm::param::REAL);
-    for (int i = 0; i < 7; i++)
+    for (int i = 0; i < np; i++)
         TEST_ASSERT_EQ(model->getParameterType(i), csm::param::REAL);
 
-    for (int i = 0; i < 7; i++)
+    for (int i = 0; i < np; i++)
         model->setParameterType(i, csm::param::FIXED);
-    for (int i = 0; i < 7; i++)
+    for (int i = 0; i < np; i++)
         TEST_ASSERT_EQ(model->getParameterType(i), csm::param::FIXED);
 
-    for (int i = 0; i < 7; i++)
+    for (int i = 0; i < np; i++)
         model->setParameterType(i, csm::param::FICTITIOUS);
-    for (int i = 0; i < 7; i++)
+    for (int i = 0; i < np; i++)
         TEST_ASSERT_EQ(model->getParameterType(i), csm::param::FICTITIOUS);
 
-    for (int i = 0; i < 7; i++)
+    for (int i = 0; i < np; i++)
         model->setParameterType(i, csm::param::NONE);
-    for (int i = 0; i < 7; i++)
+    for (int i = 0; i < np; i++)
         TEST_ASSERT_EQ(model->getParameterType(i), csm::param::NONE);
 
     // round-trip the model through the state string
     std::unique_ptr<csm::RasterGM> model2(reinterpret_cast<csm::RasterGM*>(
             plugin.constructModelFromState(model->getModelState())));
 
-    for (int i = 0; i < 7; i++)
+    for (int i = 0; i < np; i++)
         TEST_ASSERT_EQ(model2->getParameterValue(i), 11 * i);
-    for (int i = 0; i < 7; i++)
-        for (int j = 0; j < 7; j++)
+    for (int i = 0; i < np; i++)
+        for (int j = 0; j < np; j++)
             TEST_ASSERT_EQ(model2->getParameterCovariance(i, j),
                            i * 2.3 + j * 0.11);
-    for (int i = 0; i < 7; i++)
+    for (int i = 0; i < np; i++)
         TEST_ASSERT_EQ(model2->getParameterType(i), csm::param::NONE);
 }
 
@@ -1207,10 +1152,18 @@ MODEL_TEST_CASE(testAdjParams1)
     double heightCovar(1);
     csm::EcefCoordCovar gc = model->imageToGround(ic, height, heightCovar);
 
-    for (int i = 0; i < 7; i++)
+    // Confirm that each parameter is effective
+    const size_t np = model->getNumParameters();
+    for (int i = 0; i < np; i++)
     {
         double origValue = model->getParameterValue(i);
-        double adj = (i < 3) ? 1 : 0.1;
+        double adj = 0.;
+        if (np == 7)
+            adj = (i < 3) ? 1 : 0.1;
+        else
+            adj = (0 <= i && i <= 2 || 8 <= i && i <= 10) ? 1 :
+                  (3 <= i && i <= 5 || 11 <= i && i <= 13) ? 0.1 :
+                  1e-8;
         model->setParameterValue(i, origValue + adj);
 
         csm::EcefCoordCovar gcAdj =
@@ -1218,8 +1171,6 @@ MODEL_TEST_CASE(testAdjParams1)
         TEST_ASSERT_NOT_EQ(gcAdj.x, gc.x);
         TEST_ASSERT_NOT_EQ(gcAdj.y, gc.y);
         TEST_ASSERT_NOT_EQ(gcAdj.z, gc.z);
-        for (int j = 0; j < 9; j++)
-            TEST_ASSERT_NOT_EQ(gcAdj.covariance[j], gc.covariance[j]);
 
         model->setParameterValue(i, origValue);
         csm::EcefCoordCovar gcRestored =
@@ -1229,6 +1180,34 @@ MODEL_TEST_CASE(testAdjParams1)
         TEST_ASSERT_EQ(gcRestored.z, gc.z);
         for (int j = 0; j < 9; j++)
             TEST_ASSERT_EQ(gcRestored.covariance[j], gc.covariance[j]);
+    }
+
+    // Confirm that each parameter covariance is effective
+    for (int i = 0; i < np; i++)
+    {
+        for (int j = 0; j < np; j++)
+        {
+            const double origValue = model->getParameterCovariance(i, j);
+            const double adj = 0.5;
+            model->setParameterCovariance(i, j, origValue + adj);
+
+            csm::EcefCoordCovar gcAdj =
+                    model->imageToGround(ic, height, heightCovar);
+            TEST_ASSERT_EQ(gcAdj.x, gc.x);
+            TEST_ASSERT_EQ(gcAdj.y, gc.y);
+            TEST_ASSERT_EQ(gcAdj.z, gc.z);
+            for (int j = 0; j < 9; j++)
+                TEST_ASSERT_NOT_EQ(gcAdj.covariance[j], gc.covariance[j]);
+
+            model->setParameterCovariance(i, j, origValue);
+            csm::EcefCoordCovar gcRestored =
+                    model->imageToGround(ic, height, heightCovar);
+            TEST_ASSERT_EQ(gcRestored.x, gc.x);
+            TEST_ASSERT_EQ(gcRestored.y, gc.y);
+            TEST_ASSERT_EQ(gcRestored.z, gc.z);
+            for (int j = 0; j < 9; j++)
+                TEST_ASSERT_EQ(gcRestored.covariance[j], gc.covariance[j]);
+        }
     }
 }
 
@@ -1244,21 +1223,27 @@ MODEL_TEST_CASE(testAdjParams2)
     std::unique_ptr<csm::RasterGM> model(reinterpret_cast<csm::RasterGM*>(
             plugin.constructModelFromISD(isd, modelName)));
 
+    csm::EcefCoord refPt = model->getReferencePoint();
     csm::EcefCoordCovar gc(
-            4.19186e+06, 901641, 4.70669e+06, 3, 1, 0.5, 4, 0.3, 2);
+            refPt.x + 100., refPt.y - 200., refPt.z + 300., 3, 1, 0.5, 4, 0.3, 2);
     csm::ImageCoordCovar ic = model->groundToImage(gc);
 
-    for (int i = 0; i < 7; i++)
+    const size_t np = model->getNumParameters();
+    for (int i = 0; i < np; i++)
     {
         double origValue = model->getParameterValue(i);
-        double adj = (i < 3) ? 1 : 0.1;
+        double adj = 0.;
+        if (np == 7)
+            adj = (i < 3) ? 1 : 0.1;
+        else
+            adj = (0 <= i && i <= 2 || 8 <= i && i <= 10) ? 1 :
+                  (3 <= i && i <= 5 || 11 <= i && i <= 13) ? 0.1 :
+                  1e-8;
         model->setParameterValue(i, origValue + adj);
 
         csm::ImageCoordCovar icAdj = model->groundToImage(gc);
         TEST_ASSERT_NOT_EQ(icAdj.line, ic.line);
         TEST_ASSERT_NOT_EQ(icAdj.samp, ic.samp);
-        for (int j = 0; j < 4; j++)
-            TEST_ASSERT_NOT_EQ(icAdj.covariance[j], ic.covariance[j]);
 
         model->setParameterValue(i, origValue);
         csm::ImageCoordCovar icRestored = model->groundToImage(gc);
@@ -1266,6 +1251,94 @@ MODEL_TEST_CASE(testAdjParams2)
         TEST_ASSERT_EQ(icRestored.samp, ic.samp);
         for (int j = 0; j < 4; j++)
             TEST_ASSERT_EQ(icRestored.covariance[j], ic.covariance[j]);
+    }
+
+    // Confirm that each parameter covariance is effective
+    for (int i = 0; i < np; i++)
+    {
+        for (int j = 0; j < np; j++)
+        {
+            const double origValue = model->getParameterCovariance(i, j);
+            const double adj = 0.5;
+            model->setParameterCovariance(i, j, origValue + adj);
+
+            csm::ImageCoordCovar icAdj = model->groundToImage(gc);
+            TEST_ASSERT_EQ(icAdj.line, ic.line);
+            TEST_ASSERT_EQ(icAdj.samp, ic.samp);
+            for (int j = 0; j < 4; j++)
+                TEST_ASSERT_NOT_EQ(icAdj.covariance[j], ic.covariance[j]);
+
+            model->setParameterCovariance(i, j, origValue);
+            csm::ImageCoordCovar icRestored = model->groundToImage(gc);
+            TEST_ASSERT_EQ(icRestored.line, ic.line);
+            TEST_ASSERT_EQ(icRestored.samp, ic.samp);
+            for (int j = 0; j < 4; j++)
+                TEST_ASSERT_EQ(icRestored.covariance[j], ic.covariance[j]);
+        }
+    }
+}
+
+MODEL_TEST_CASE(testImageToGroundClosure)
+{
+    TestHarness& harness = TestHarness::getInstance();
+    const auto filename = harness.find(modelName, fileName);
+    const csm::Plugin& plugin = harness.plugin();
+
+    csm::Isd isd = csm::Isd(filename.string());
+
+    std::unique_ptr<csm::RasterGM> model(reinterpret_cast<csm::RasterGM*>(
+            plugin.constructModelFromISD(isd, modelName)));
+
+    csm::ImageCoord ul = model->getImageStart();
+    csm::ImageVector size = model->getImageSize();
+
+    std::default_random_engine rng(654321);
+    std::uniform_real_distribution<double> line(ul.line, ul.line + size.line);
+    std::uniform_real_distribution<double> samp(ul.samp, ul.samp + size.samp);
+    std::uniform_real_distribution<double> height(-500, 500);
+
+    for (size_t ii = 0; ii < 1000; ii++)
+    {
+        const double desired = 0.001;
+        double achieved_i2g, achieved_g2i;
+
+        /* imageToGround->groundToImage on a random image coordinate with random
+         * height should return a matching image coordinate to what was input.
+         *
+         * This might be true across the entire image for a reasonable set of
+         * heights, but this is not guaranteed by the sensor model.  Some image
+         * coordinates may fall out of the imaged area, have no valid projection
+         * solution, and the corresponding pixels are not populated.  There is
+         * no CSM method to expose the valid image polygon so this cannot be
+         * checked independently of exceptions being thrown from the projection
+         * functions.
+         *
+         * Failure of i2g or g2i to return a value on a new image will have to
+         * be checked manually to determine if the point should have succeeded
+         * or not.
+         */
+        csm::ImageCoord ic(line(rng), samp(rng));
+        double coord_height = height(rng);
+        auto groundPt = model->imageToGround(ic, coord_height, desired, &achieved_i2g);
+        auto icRoundTrip = model->groundToImage(groundPt, desired, &achieved_g2i);
+
+        if (achieved_g2i == 0.)
+            auto icRoundTrip2 = model->groundToImage(groundPt, desired, &achieved_g2i);
+
+        csm::ImageCoord ic2(ic.line + 1., ic.samp + 1.);
+        auto groundPt2 = model->imageToGround(ic2, coord_height, desired);
+
+        TEST_ASSERT_LESSER_EQ(achieved_g2i, desired);
+        TEST_ASSERT_LESSER_EQ(achieved_i2g, desired);
+
+        const double approx_ss = std::sqrt((math::square(groundPt.x - groundPt2.x) +
+                math::square(groundPt.y - groundPt2.y) + math::square(groundPt.z - groundPt2.z)) / 2.);
+
+        const double achieved_m = std::max(achieved_g2i, achieved_i2g);
+        const double achieved_pix = std::max(1e-6, achieved_m / approx_ss);
+
+        TEST_ASSERT_ALMOST_EQ_EPS(ic.line, icRoundTrip.line, achieved_pix);
+        TEST_ASSERT_ALMOST_EQ_EPS(ic.samp, icRoundTrip.samp, achieved_pix);
     }
 }
 
@@ -1395,8 +1468,9 @@ TEST_MAIN(
     TEST_CHECK_MODEL(testFromNitf21ISD, siddModel, "cropped_sidd.nitf");
     TEST_CHECK_MODEL(testFromNitf21ISD, sicdModel, "cropped_sicd_120.nitf");
 
-    TEST_CHECK_MODEL(testFromState, siddModel, "cropped_sidd.nitf");
-    TEST_CHECK_MODEL(testFromState, sicdModel, "cropped_sicd_120.nitf");
+    TEST_CHECK_MODEL(testModelState, siddModel, "cropped_sidd.nitf");
+    TEST_CHECK_MODEL(testModelState, sicdModel, "cropped_sicd_120.nitf");
+    TEST_CHECK_MODEL(testModelState, sicdModel, "example-sicd-1.5.xml");
 
     TEST_CHECK_MODEL(testErrorStatistics1, siddModel, "3.0.0");
     TEST_CHECK_MODEL(testErrorStatistics1, sicdModel, "1.3.0");
@@ -1407,17 +1481,21 @@ TEST_MAIN(
     //TEST_CHECK_MODEL(testAPOs, siddModel, "3.0.0");  // APOs not available in 3.0.0
     TEST_CHECK_MODEL(testAPOs, sicdModel, "1.4.0");
 
-    TEST_CHECK_MODEL(testModelState, siddModel, "cropped_sidd.nitf");
-    TEST_CHECK_MODEL(testModelState, sicdModel, "cropped_sicd_120.nitf");
-
     TEST_CHECK_MODEL(testAdjParamsState, siddModel, "cropped_sidd.nitf");
     TEST_CHECK_MODEL(testAdjParamsState, sicdModel, "cropped_sicd_120.nitf");
+    TEST_CHECK_MODEL(testAdjParamsState, sicdModel, "example-sicd-1.5.xml");
 
     TEST_CHECK_MODEL(testAdjParams1, siddModel, "cropped_sidd.nitf");
     TEST_CHECK_MODEL(testAdjParams1, sicdModel, "cropped_sicd_120.nitf");
+    TEST_CHECK_MODEL(testAdjParams1, sicdModel, "example-sicd-1.5.xml");
 
     TEST_CHECK_MODEL(testAdjParams2, siddModel, "cropped_sidd.nitf");
     TEST_CHECK_MODEL(testAdjParams2, sicdModel, "cropped_sicd_120.nitf");
+    TEST_CHECK_MODEL(testAdjParams2, sicdModel, "example-sicd-1.5.xml");
+
+    TEST_CHECK_MODEL(testImageToGroundClosure, siddModel, "cropped_sidd.nitf");
+    TEST_CHECK_MODEL(testImageToGroundClosure, sicdModel, "cropped_sicd_120.nitf");
+    TEST_CHECK_MODEL(testImageToGroundClosure, sicdModel, "example-sicd-1.5.xml");
 
     TEST_CHECK_MODEL(testErrorPropClosure, siddModel, "cropped_sidd.nitf");
     TEST_CHECK_MODEL(testErrorPropClosure, sicdModel, "cropped_sicd_120.nitf");

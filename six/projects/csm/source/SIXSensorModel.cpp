@@ -1072,9 +1072,8 @@ csm::EcefCoordCovar SIXSensorModel::imageToGround(
         B[2][2] = 2 * groundPt.z / square(b + height);
 
         math::linear::MatrixMxN<3, 10> A(0.0);
-        A[2][2] = -2.0 * ((square(groundPt.x) + square(groundPt.y)) /
-                          cube(a + height) +
-                  square(groundPt.z) / cube(b + height));
+        A[2][2] = -2.0 * ((square(groundPt.x) + square(groundPt.y)) / cube(a + height) +
+                square(groundPt.z) / cube(b + height));
         A.addInPlace(sensorPartials, 0, 3);
         A[0][0] = A[1][1] = 1.0;
 
@@ -1581,6 +1580,48 @@ void SIXSensorModel::reinitialize(SIXSensorModelState& state)
         mAdjustableTypes[idx] = csm::param::REAL;
     }
 
+    /*
+     * Prior versions of the state string were intended to be used with a
+     * different error propagation algorithm.  These versions put the sensor
+     * covariance values into the model parameter covariance matrix.
+     */
+    bool useCovarOverride = true;
+    if (state.getStateVersion() < 2 && state.getOverrideParameterCovariance())
+    {
+        // Older, non-versioned state strings are always monostatic
+        if (getNumParameters() != 7)
+        {
+            throw except::Exception("Non-versioned state string must be monostatic");
+        }
+
+        bool matching = true;
+        math::linear::MatrixMxN<7, 7> v1covar = getSensorCovarianceV1();
+        for (size_t idx1 = 0; idx1 < getNumParameters(); idx1++)
+        {
+            for (size_t idx2 = 0; idx2 < getNumParameters(); idx2++)
+            {
+                matching &= (state.getParameterCovariance(idx1, idx2) == v1covar(idx1, idx2));
+            }
+        }
+
+        if (matching)
+        {
+            /*
+             * The state string contained unmodified covariance values.  We can
+             * update to this sensor model version by ignoring the covariance
+             * values in the state string and letting the model recompute the
+             * covariance values.
+             */
+            useCovarOverride = false;
+        }
+        else
+        {
+            throw except::Exception(
+                "Current CSM model version does not support loading older CSM "
+                "model versions with modified covariance values");
+        }
+    }
+
     if (state.getOverrideParameters())
     {
         for (size_t idx = 0; idx < state.MAX_NUM_PARAMS; idx++)
@@ -1591,7 +1632,7 @@ void SIXSensorModel::reinitialize(SIXSensorModelState& state)
         }
     }
 
-    if (state.getOverrideParameterCovariance())
+    if (useCovarOverride && state.getOverrideParameterCovariance())
     {
         for (size_t idx1 = 0; idx1 < getNumParameters(); idx1++)
         {
@@ -1601,6 +1642,46 @@ void SIXSensorModel::reinitialize(SIXSensorModelState& state)
             }
         }
     }
+}
+
+math::linear::MatrixMxN<7, 7> SIXSensorModel::getSensorCovarianceV1()
+{
+    /*
+     * This function returns the sensor covariance matrix that a prior version
+     * of the CSM plugin would have returned.  It is used for determining if a
+     * state string contains an unmodified covariance matrix and hence can be
+     * migrated to the current version successfully.
+     */
+
+    auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
+    math::linear::MatrixMxN<7, 7> sensorCovariance =
+            monoProj->getErrorCovariance(mGeometry->getReferencePosition());
+
+    // If no covariance matrix is available due to lack of error statistics,
+    // or if any diagonal values are 0, use nominal values.  This will allow
+    // the adjustable parameters to still be set and used.
+    if (sensorCovariance[0][0] <= 0.0)
+        sensorCovariance[0][0] = 10.0;
+
+    if (sensorCovariance[1][1] <= 0.0)
+        sensorCovariance[1][1] = 10.0;
+
+    if (sensorCovariance[2][2] <= 0.0)
+        sensorCovariance[2][2] = 10.0;
+
+    if (sensorCovariance[3][3] <= 0.0)
+        sensorCovariance[3][3] = 0.1;
+
+    if (sensorCovariance[4][4] <= 0.0)
+        sensorCovariance[4][4] = 0.1;
+
+    if (sensorCovariance[5][5] <= 0.0)
+        sensorCovariance[5][5] = 0.1;
+
+    if (sensorCovariance[6][6] <= 0.0)
+        sensorCovariance[6][6] = 0.1;
+
+    return sensorCovariance;
 }
 }
 }

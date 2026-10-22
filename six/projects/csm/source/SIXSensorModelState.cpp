@@ -34,6 +34,8 @@ const std::string FICTITIOUS_TAG = "FICTITIOUS:";
 const std::string REAL_TAG = "REAL:";
 const std::string FIXED_TAG = "FIXED:";
 
+const size_t CURRENT_VERSION = 2;
+
 bool startsWith(const std::string& string, const std::string& prefix)
 {
     return (string.rfind(prefix, 0) == 0);
@@ -62,7 +64,7 @@ SIXSensorModelState::SIXSensorModelState() :
     mOverrideParameters(false),
     mOverrideParameterCovariance(false),
     // current version
-    mStateVersion(2)
+    mStateVersion(CURRENT_VERSION)
 {
     std::fill_n(mAdjustableTypes,
                 static_cast<size_t>(MAX_NUM_PARAMS),
@@ -102,6 +104,12 @@ std::string SIXSensorModelState::initializeFromString(
             size_t consumed = 0;
             // TODO: catch std::invalid_argument?
             mStateVersion = std::stoul(remainder, &consumed);
+            if (mStateVersion > CURRENT_VERSION)
+            {
+                throw except::Exception(
+                    "Cannot handle state string produced from a newer version "
+                    "of the CSM model");
+            }
             remainder = remainder.substr(consumed);
             consumePrefix(remainder, " ");
         }
