@@ -655,6 +655,11 @@ protected:
 
     math::linear::MatrixMxN<7, 7> getSensorCovarianceV1();
 
+    bool isMonostatic() const
+    {
+        return dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
+    }
+
 protected:
     virtual const six::ErrorStatistics* getErrorStatisticsBlock() const = 0;
 
@@ -664,6 +669,9 @@ protected:
     std::unique_ptr<const scene::SceneGeometry> mGeometry;
     std::unique_ptr<scene::ProjectionModel> mProjection;
     csm::param::Type mAdjustableTypes[MAX_NUM_PARAMS];
+
+    double mMonoCompositeRg;
+    double mMonoCompositeAz;
 
     // NOTE: This is computed just at the SCP once each time a new SICD is
     //       loaded rather than being recomputed for each ground point (which

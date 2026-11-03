@@ -1224,7 +1224,6 @@ void ProjectionModel::populateUniformErrorModel()
 {
     mUniformErrorCovariance.scale(0.);
     mUniformClockVar = 0.;
-    mUniformUnmodeledRgAz.scale(0.);
     mUniformUnmodeledRRdot.scale(0.);
     mUniformUnmodeledIL.scale(0);
 
@@ -1239,7 +1238,7 @@ void ProjectionModel::populateUniformErrorModel()
     }
     else if (mErrors.mCompositeApoErrorCovar.normSq() != 0.)
     {
-        mUniformUnmodeledRgAz = mErrors.mCompositeApoErrorCovar;
+        mUniformErrorCovariance.addInPlace(mErrors.mCompositeApoErrorCovar, 7, 7);
     }
     else if (mErrors.mSensorErrorCovar.normSq() != 0.)
     {
@@ -1272,7 +1271,7 @@ void ProjectionModel::populateUniformErrorModel()
     }
     else if (mErrors.mCompositeErrorCovar.normSq() != 0.)
     {
-        mUniformUnmodeledRgAz = mErrors.mCompositeErrorCovar;
+        mUniformErrorCovariance.addInPlace(mErrors.mCompositeErrorCovar, 7, 7);
     }
     else
     {
@@ -1295,7 +1294,7 @@ void ProjectionModel::populateUniformErrorModel()
     // The uniform component matrix is now populated from some error source.  If
     // there are impossible or invalid values, set them to something very small
     // that should not increase the final error result by much.
-    for (size_t ii = 0; ii < 7; ii++)
+    for (size_t ii = 0; ii < 9; ii++)
     {
         if (mUniformErrorCovariance[ii][ii] <= 0.)
         {
@@ -1324,12 +1323,18 @@ MatrixMxN<2, 2> ProjectionModel::uniformModeledError(const Vector3& il0) const
     M_RRdot_APOM.addInPlace(pvtMats.m_RRdot_delta_VARP, 0, 3);
     M_RRdot_APOM(0, 6) = 1;
 
-    MatrixMxN<2, 2> C_ILPT_RRdot = M_RRdot_APOM * mUniformErrorCovariance * M_RRdot_APOM.transpose();
+    MatrixMxN<2, 2> C_ILPT_RRdot = M_RRdot_APOM * subsetMatrix<7, 9>(mUniformErrorCovariance) * M_RRdot_APOM.transpose();
 
     MatrixMxN<2, 2> M_RGAZ_RRdot = -spMats.m_SPXY_RRdot;
     MatrixMxN<2, 2> c_ilpt_rgaz = M_RGAZ_RRdot * C_ILPT_RRdot * M_RGAZ_RRdot.transpose();
 
-    return c_ilpt_rgaz;
+    MatrixMxN<2, 2> unmodeledRgAz;
+    unmodeledRgAz(0, 0) = mUniformErrorCovariance(7, 7);
+    unmodeledRgAz(0, 1) = mUniformErrorCovariance(7, 8);
+    unmodeledRgAz(1, 0) = mUniformErrorCovariance(8, 7);
+    unmodeledRgAz(1, 1) = mUniformErrorCovariance(8, 8);
+
+    return c_ilpt_rgaz + unmodeledRgAz;
 }
 
 MatrixMxN<2, 2> ProjectionModel::uniformUnmodeledError(const Vector3& il0) const
@@ -1347,7 +1352,7 @@ MatrixMxN<2, 2> ProjectionModel::uniformUnmodeledError(const Vector3& il0) const
     MatrixMxN<2, 2> C_ILPT_RRdot = C_CLKSF_RRdot + mUniformUnmodeledRRdot + C_UI_RRdot;
 
     MatrixMxN<2, 2> M_RGAZ_RRdot = -spMats.m_SPXY_RRdot;
-    MatrixMxN<2, 2> C_ILPT_RGAZ = M_RGAZ_RRdot * C_ILPT_RRdot * M_RGAZ_RRdot.transpose() + mUniformUnmodeledRgAz;
+    MatrixMxN<2, 2> C_ILPT_RGAZ = M_RGAZ_RRdot * C_ILPT_RRdot * M_RGAZ_RRdot.transpose();
 
     return C_ILPT_RGAZ;
 }

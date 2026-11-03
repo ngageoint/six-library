@@ -614,9 +614,8 @@ protected:
     math::poly::OneD<Vector3> mARPVelPoly;
     math::poly::TwoD<double> mTimeCOAPoly;
 
-    MatrixMxN<7, 7> mUniformErrorCovariance;
+    MatrixMxN<9, 9> mUniformErrorCovariance;
     double mUniformClockVar;
-    MatrixMxN<2, 2> mUniformUnmodeledRgAz;
     MatrixMxN<2, 2> mUniformUnmodeledRRdot;
     MatrixMxN<2, 2> mUniformUnmodeledIL;
 

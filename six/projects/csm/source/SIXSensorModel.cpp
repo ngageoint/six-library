@@ -37,6 +37,11 @@
 namespace fs = std::filesystem;
 using math::linear::MatrixMxN;
 
+// Indices for the two parameters that are added to the base uniform error model
+// specifically for monostatic images
+constexpr size_t MONO_COMPOSITE_RG = scene::AdjustableParams::MONO_NUM_PARAMS + 0;
+constexpr size_t MONO_COMPOSITE_AZ = scene::AdjustableParams::MONO_NUM_PARAMS + 1;
+
 namespace
 {
 inline
@@ -182,11 +187,10 @@ std::string SIXSensorModel::getModelState() const
     SIXSensorModelState modelState;
 
     modelState.setOverrideParameters(true);
-    for (size_t index = 0; index < mProjection->getAdjustableParams().getNumParams(); index++)
+    for (size_t index = 0; index < getNumParameters(); index++)
     {
         modelState.setAdjustableType(index, mAdjustableTypes[index]);
-        modelState.setAdjustableValue(
-                index, mProjection->getAdjustableParams().mParams[index]);
+        modelState.setAdjustableValue(index, getParameterValue(index));
     }
 
     modelState.setDatasetName(getImageIdentifier());
@@ -232,6 +236,10 @@ std::string SIXSensorModel::getSensorType() const
 
 int SIXSensorModel::getNumParameters() const
 {
+    if (isMonostatic())
+    {
+        return mProjection->getAdjustableParams().getNumParams() + 2;
+    }
     return mProjection->getAdjustableParams().getNumParams();
 }
 
@@ -242,6 +250,14 @@ std::string SIXSensorModel::getParameterName(int index) const
         throw csm::Error(csm::Error::INDEX_OUT_OF_RANGE,
                 FmtX("Invalid index %d in function call", index),
                 "SIXSensorModel::getParameterName");
+    }
+    if (isMonostatic() && index == MONO_COMPOSITE_RG)
+    {
+        return "Composite Range";
+    }
+    if (isMonostatic() && index == MONO_COMPOSITE_AZ)
+    {
+        return "Composite Azimuth";
     }
     return mProjection->getAdjustableParams().name(
             static_cast<scene::AdjustableParams::ParamsEnum>(index));
@@ -254,6 +270,14 @@ std::string SIXSensorModel::getParameterUnits(int index) const
         throw csm::Error(csm::Error::INDEX_OUT_OF_RANGE,
                 FmtX("Invalid index %d in function call", index),
                 "SIXSensorModel::getParameterUnits");
+    }
+    if (isMonostatic() && index == MONO_COMPOSITE_RG)
+    {
+        return "m";
+    }
+    if (isMonostatic() && index == MONO_COMPOSITE_AZ)
+    {
+        return "m";
     }
     return mProjection->getAdjustableParams().units(
             static_cast<scene::AdjustableParams::ParamsEnum>(index));
@@ -297,6 +321,14 @@ double SIXSensorModel::getParameterValue(int index) const
                 FmtX("Invalid index %d in function call", index),
                 "SIXSensorModel::getParameterValue");
     }
+    if (isMonostatic() && index == MONO_COMPOSITE_RG)
+    {
+        return mMonoCompositeRg;
+    }
+    if (isMonostatic() && index == MONO_COMPOSITE_AZ)
+    {
+        return mMonoCompositeAz;
+    }
     return mProjection->getAdjustableParams()[index];
 }
 
@@ -307,6 +339,14 @@ void SIXSensorModel::setParameterValue(int index, double value)
         throw csm::Error(csm::Error::INDEX_OUT_OF_RANGE,
                 FmtX("Invalid index %d in function call", index),
                 "SIXSensorModel::setParameterValue");
+    }
+    if (isMonostatic() && index == MONO_COMPOSITE_RG)
+    {
+        mMonoCompositeRg = value;
+    }
+    if (isMonostatic() && index == MONO_COMPOSITE_AZ)
+    {
+        mMonoCompositeAz = value;
     }
     mProjection->getAdjustableParams().mParams[index] = value;
 }
@@ -492,7 +532,23 @@ csm::RasterGM::SensorPartials SIXSensorModel::computeSensorPartials(
         math::linear::Matrix2D<double> sensorPartials;
         if (monoProj)
         {
-            sensorPartials = monoProj->sceneToImageSensorPartials(sceneGroundPt, pixelPt);
+            math::linear::Matrix2D<double> first7 = monoProj->sceneToImageSensorPartials(sceneGroundPt, pixelPt);
+            sensorPartials = math::linear::Matrix2D<double>(2, 9);
+            for (size_t r = 0; r < 2; r++)
+            {
+                for (size_t c = 0; c < 7; c++)
+                {
+                    sensorPartials(r, c) = first7(r, c);
+                }
+            }
+
+            scene::ImageLocationSensitivityMatrices ilMats = monoProj->computeImageLocationSensitivityMatrices(sceneGroundPt);
+
+            // Augment the partials matrix for the additional sensor model parameters
+            sensorPartials(0, 7) = ilMats.m_IL_SPXY(0, 0);
+            sensorPartials(1, 7) = ilMats.m_IL_SPXY(1, 0);
+            sensorPartials(0, 8) = ilMats.m_IL_SPXY(0, 1);
+            sensorPartials(1, 8) = ilMats.m_IL_SPXY(1, 1);
         }
         else if (biProj)
         {
@@ -576,7 +632,23 @@ SIXSensorModel::computeAllSensorPartials(
         math::linear::Matrix2D<double> sensorPartials;
         if (monoProj)
         {
-            sensorPartials = monoProj->sceneToImageSensorPartials(sceneGroundPt, pixelPt);
+            math::linear::Matrix2D<double> first7 = monoProj->sceneToImageSensorPartials(sceneGroundPt, pixelPt);
+            sensorPartials = math::linear::Matrix2D<double>(2, 9);
+            for (size_t r = 0; r < 2; r++)
+            {
+                for (size_t c = 0; c < 7; c++)
+                {
+                    sensorPartials(r, c) = first7(r, c);
+                }
+            }
+
+            scene::ImageLocationSensitivityMatrices ilMats = monoProj->computeImageLocationSensitivityMatrices(sceneGroundPt);
+
+            // Augment the partials matrix for the additional sensor model parameters
+            sensorPartials(0, 7) = ilMats.m_IL_SPXY(0, 0);
+            sensorPartials(1, 7) = ilMats.m_IL_SPXY(1, 0);
+            sensorPartials(0, 8) = ilMats.m_IL_SPXY(0, 1);
+            sensorPartials(1, 8) = ilMats.m_IL_SPXY(1, 1);
         }
         else if (biProj)
         {
@@ -801,8 +873,20 @@ csm::ImageCoord SIXSensorModel::groundToImageImpl(
 
     // TODO: Currently no way to specify desiredPrecision when calling
     //       sceneToImage()
-    const types::RowCol<double> imagePt =
+    types::RowCol<double> imagePt =
             mProjection->sceneToImage(sceneGroundPt);
+
+    if (isMonostatic())
+    {
+        // Apply adjustments from augmented sensor model
+        scene::ImageLocationSensitivityMatrices ilMats = mProjection->computeImageLocationSensitivityMatrices(sceneGroundPt);
+        double deltaRg = mProjection->getAdjustableParams().mParams[MONO_COMPOSITE_RG];
+        double deltaAz = mProjection->getAdjustableParams().mParams[MONO_COMPOSITE_AZ];
+        MatrixMxN<2, 1> ilOffset = ilMats.m_IL_SPXY * MatrixMxN<2, 1>({deltaRg, deltaAz});
+        imagePt.row += ilOffset(0, 0);
+        imagePt.col += ilOffset(1, 0);
+    }
+
     const types::RowCol<double> pixelPt = toPixel(imagePt);
 
     Vector3 groundPlaneNormal(sceneGroundPt);
@@ -948,8 +1032,21 @@ csm::EcefCoord SIXSensorModel::imageToGround(const csm::ImageCoord& imagePt,
     {
         const types::RowCol<double> imagePtMeters = fromPixel(imagePt);
 
-        const scene::Vector3 groundPt =
+        scene::Vector3 groundPt =
                 mProjection->imageToScene(imagePtMeters, height);
+
+        if (isMonostatic())
+        {
+            // Apply adjustments from augmented sensor model
+            scene::ImageLocationSensitivityMatrices ilMats = mProjection->computeImageLocationSensitivityMatrices(groundPt);
+            MatrixMxN<2, 1> ilOffset = ilMats.m_IL_SPXY * MatrixMxN<2, 1>({mMonoCompositeRg, mMonoCompositeAz});
+
+            types::RowCol<double> imageGridPointOffset;
+            imageGridPointOffset.row = imagePtMeters.row + ilOffset(0, 0);
+            imageGridPointOffset.col = imagePtMeters.col + ilOffset(1, 0);
+
+            groundPt = mProjection->imageToScene(imageGridPointOffset, height);
+        }
 
         const scene::ECEFToLLATransform ecefToLatLon;
         const LatLonAlt groundPtLatLon = ecefToLatLon.transform(groundPt);
@@ -1580,6 +1677,9 @@ void SIXSensorModel::reinitialize(SIXSensorModelState& state)
         mAdjustableTypes[idx] = csm::param::REAL;
     }
 
+    mMonoCompositeRg = 0.;
+    mMonoCompositeAz = 0.;
+
     /*
      * Prior versions of the state string were intended to be used with a
      * different error propagation algorithm.  These versions put the sensor
@@ -1626,8 +1726,22 @@ void SIXSensorModel::reinitialize(SIXSensorModelState& state)
     {
         for (size_t idx = 0; idx < state.MAX_NUM_PARAMS; idx++)
         {
-            mProjection->getAdjustableParams().mParams[idx] =
-                    state.getAdjustableValue(idx);
+            // TODO: It would be nice to use setParameterValue but it has a
+            // range check on the index, and this loop resets every parameter
+            // value, even the unused ones
+            if (isMonostatic() && idx == MONO_COMPOSITE_RG)
+            {
+                mMonoCompositeRg = state.getAdjustableValue(idx);
+            }
+            else if (isMonostatic() && idx == MONO_COMPOSITE_AZ)
+            {
+                mMonoCompositeAz = state.getAdjustableValue(idx);
+            }
+            else
+            {
+                mProjection->getAdjustableParams().mParams[idx] =
+                        state.getAdjustableValue(idx);
+            }
             mAdjustableTypes[idx] = state.getAdjustableType(idx);
         }
     }

@@ -40,6 +40,9 @@
 const std::string siddModel = "SIDD_SENSOR_MODEL";
 const std::string sicdModel = "SICD_SENSOR_MODEL";
 
+constexpr size_t MONO_COMPOSITE_RG = scene::AdjustableParams::MONO_NUM_PARAMS + 0;
+constexpr size_t MONO_COMPOSITE_AZ = scene::AdjustableParams::MONO_NUM_PARAMS + 1;
+
 #define MODEL_TEST_CASE(X) \
     void X(std::string testName, std::string modelName, std::string fileName)
 
@@ -362,8 +365,7 @@ private:
     static std::unique_ptr<TestHarness> mInstance;
 };
 
-template <long unsigned int N>
-void matrixCondition(const math::linear::MatrixMxN<N, N>& m,
+void matrixCondition(const math::linear::Matrix2D<double>& m,
                      double& cond,
                      bool& posDefinite)
 {
@@ -374,6 +376,11 @@ void matrixCondition(const math::linear::MatrixMxN<N, N>& m,
 
     cond = std::abs(eigsVec[eigsVec.size() - 1] / eigsVec[0]);
     posDefinite = eigsVec[eigsVec.size() - 1] > 0;
+}
+
+bool isMonostatic(const std::unique_ptr<csm::RasterGM>& model)
+{
+    return (model->getNumParameters() == 9);
 }
 }
 
@@ -618,12 +625,13 @@ void checkUnmodeled(std::string& testName, const std::vector<double>& ue, bool n
 
 void checkCovarianceMatrix(std::string& testName, const csm::RasterGM& model)
 {
-    for (int i = 0; i < 7; i++)
+    const size_t np = model.getNumParameters();
+    for (int i = 0; i < np; i++)
         TEST_ASSERT_NOT_EQ(model.getParameterCovariance(i, i), 0.);
 
-    math::linear::MatrixMxN<7, 7> covar;
-    for (int i = 0; i < 7; i++)
-        for (int j = 0; j < 7; j++)
+    math::linear::Matrix2D<double> covar(np, np);
+    for (int i = 0; i < np; i++)
+        for (int j = 0; j < np; j++)
             covar(i, j) = model.getParameterCovariance(i, j);
 
     double cond;
@@ -901,8 +909,14 @@ MODEL_TEST_CASE(testAPOs)
     model = harness.modelFromData(data.get());
 
     // APOs now specified so should have non-zero values
-    for (int i = 0; i < 7; i++)
+    for (int i = 0; i < model->getNumParameters(); i++)
     {
+        if (isMonostatic(model) && (i == MONO_COMPOSITE_RG || i == MONO_COMPOSITE_AZ))
+        {
+            // The augmented parameters do not come from the APO metadata and will not be populated
+            TEST_ASSERT_EQ(model->getParameterValue(i), 0.);
+            continue;
+        }
         TEST_ASSERT_NOT_EQ(model->getParameterValue(i), 0.);
         TEST_ASSERT_NOT_EQ(model->getParameterCovariance(i, i), 0.);
     }
@@ -930,22 +944,24 @@ MODEL_TEST_CASE(testAPOs)
     addAPOs(data.get(), true /* addComposite */);
     model = harness.modelFromData(data.get());
 
-    for (int i = 0; i < 7; i++)
+    for (int i = 0; i < model->getNumParameters(); i++)
     {
+        if (isMonostatic(model) && (i == MONO_COMPOSITE_RG || i == MONO_COMPOSITE_AZ))
+        {
+            // The augmented parameters do not come from the APO metadata and will not be populated
+            TEST_ASSERT_EQ(model->getParameterValue(i), 0.);
+
+            // Composite errors (for monostatic) are put into the covariance matrix
+            TEST_ASSERT_GREATER(model->getParameterCovariance(i, i), 0.1);
+            continue;
+        }
+
         // APOs now specified so should have non-zero parameter values
         TEST_ASSERT_NOT_EQ(model->getParameterValue(i), 0.);
         // Using composite APO covariances so the parameter covariances will be
         // small but non-zero values
         TEST_ASSERT_LESSER(model->getParameterCovariance(i, i), 1e-6);
     }
-
-    // The composite errors will be returned as part of unmodeled
-    ue0 = model->getUnmodeledError(ic);
-    TEST_ASSERT_EQ(ue0.size(), 4);
-    TEST_ASSERT_NOT_EQ(ue0[0], 0.);
-    TEST_ASSERT_NOT_EQ(ue0[1], 0.);
-    TEST_ASSERT_NOT_EQ(ue0[2], 0.);
-    TEST_ASSERT_NOT_EQ(ue0[3], 0.);
 }
 
 MODEL_TEST_CASE(testModelState)
@@ -1086,7 +1102,7 @@ MODEL_TEST_CASE(testAdjParamsState)
             plugin.constructModelFromISD(isd, modelName)));
 
     const size_t np = model->getNumParameters();
-    TEST_ASSERT(np == 7 || np == 16);
+    TEST_ASSERT(np == 9 || np == 16);
 
     for (int i = 0; i < np; i++)
         model->setParameterValue(i, 11 * i);
@@ -1158,7 +1174,7 @@ MODEL_TEST_CASE(testAdjParams1)
     {
         double origValue = model->getParameterValue(i);
         double adj = 0.;
-        if (np == 7)
+        if (np == 9)
             adj = (i < 3) ? 1 : 0.1;
         else
             adj = (0 <= i && i <= 2 || 8 <= i && i <= 10) ? 1 :
@@ -1182,11 +1198,30 @@ MODEL_TEST_CASE(testAdjParams1)
             TEST_ASSERT_EQ(gcRestored.covariance[j], gc.covariance[j]);
     }
 
+    // This is part of AdjustableParameters and the sensor model uses it
+    // internally.  However, the sensor model does not implement a
+    // CorelationModel so we cannot get to it.
+    std::vector<size_t> groups;
+    if (np == 9)
+    {
+        groups = {0, 0, 0, 0, 0, 0, 0, 1, 1};
+    }
+    else if (np == 16)
+    {
+        groups = {0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1};
+    }
+
     // Confirm that each parameter covariance is effective
     for (int i = 0; i < np; i++)
     {
         for (int j = 0; j < np; j++)
         {
+            if (groups[i] != groups[j])
+            {
+                // Only test covariance values for parameters that belong to
+                // the same parameter correlation group
+                continue;
+            }
             const double origValue = model->getParameterCovariance(i, j);
             const double adj = 0.5;
             model->setParameterCovariance(i, j, origValue + adj);
@@ -1196,8 +1231,8 @@ MODEL_TEST_CASE(testAdjParams1)
             TEST_ASSERT_EQ(gcAdj.x, gc.x);
             TEST_ASSERT_EQ(gcAdj.y, gc.y);
             TEST_ASSERT_EQ(gcAdj.z, gc.z);
-            for (int j = 0; j < 9; j++)
-                TEST_ASSERT_NOT_EQ(gcAdj.covariance[j], gc.covariance[j]);
+            for (int k = 0; k < 9; k++)
+                TEST_ASSERT_NOT_EQ(gcAdj.covariance[k], gc.covariance[k]);
 
             model->setParameterCovariance(i, j, origValue);
             csm::EcefCoordCovar gcRestored =
@@ -1205,8 +1240,8 @@ MODEL_TEST_CASE(testAdjParams1)
             TEST_ASSERT_EQ(gcRestored.x, gc.x);
             TEST_ASSERT_EQ(gcRestored.y, gc.y);
             TEST_ASSERT_EQ(gcRestored.z, gc.z);
-            for (int j = 0; j < 9; j++)
-                TEST_ASSERT_EQ(gcRestored.covariance[j], gc.covariance[j]);
+            for (int k = 0; k < 9; k++)
+                TEST_ASSERT_EQ(gcRestored.covariance[k], gc.covariance[k]);
         }
     }
 }
@@ -1233,7 +1268,7 @@ MODEL_TEST_CASE(testAdjParams2)
     {
         double origValue = model->getParameterValue(i);
         double adj = 0.;
-        if (np == 7)
+        if (np == 9)
             adj = (i < 3) ? 1 : 0.1;
         else
             adj = (0 <= i && i <= 2 || 8 <= i && i <= 10) ? 1 :
@@ -1253,11 +1288,30 @@ MODEL_TEST_CASE(testAdjParams2)
             TEST_ASSERT_EQ(icRestored.covariance[j], ic.covariance[j]);
     }
 
+    // This is part of AdjustableParameters and the sensor model uses it
+    // internally.  However, the sensor model does not implement a
+    // CorelationModel so we cannot get to it.
+    std::vector<size_t> groups;
+    if (np == 9)
+    {
+        groups = {0, 0, 0, 0, 0, 0, 0, 1, 1};
+    }
+    else if (np == 16)
+    {
+        groups = {0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1};
+    }
+
     // Confirm that each parameter covariance is effective
     for (int i = 0; i < np; i++)
     {
         for (int j = 0; j < np; j++)
         {
+            if (groups[i] != groups[j])
+            {
+                // Only test covariance values for parameters that belong to
+                // the same parameter correlation group
+                continue;
+            }
             const double origValue = model->getParameterCovariance(i, j);
             const double adj = 0.5;
             model->setParameterCovariance(i, j, origValue + adj);
@@ -1265,15 +1319,15 @@ MODEL_TEST_CASE(testAdjParams2)
             csm::ImageCoordCovar icAdj = model->groundToImage(gc);
             TEST_ASSERT_EQ(icAdj.line, ic.line);
             TEST_ASSERT_EQ(icAdj.samp, ic.samp);
-            for (int j = 0; j < 4; j++)
-                TEST_ASSERT_NOT_EQ(icAdj.covariance[j], ic.covariance[j]);
+            for (int k = 0; k < 4; k++)
+                TEST_ASSERT_NOT_EQ(icAdj.covariance[k], ic.covariance[k]);
 
             model->setParameterCovariance(i, j, origValue);
             csm::ImageCoordCovar icRestored = model->groundToImage(gc);
             TEST_ASSERT_EQ(icRestored.line, ic.line);
             TEST_ASSERT_EQ(icRestored.samp, ic.samp);
-            for (int j = 0; j < 4; j++)
-                TEST_ASSERT_EQ(icRestored.covariance[j], ic.covariance[j]);
+            for (int k = 0; k < 4; k++)
+                TEST_ASSERT_EQ(icRestored.covariance[k], ic.covariance[k]);
         }
     }
 }
@@ -1500,9 +1554,11 @@ TEST_MAIN(
     TEST_CHECK_MODEL(testErrorPropClosure, siddModel, "cropped_sidd.nitf");
     TEST_CHECK_MODEL(testErrorPropClosure, sicdModel, "cropped_sicd_120.nitf");
     TEST_CHECK_MODEL(testErrorPropClosure, sicdModel, "example-sicd-1.5.xml");
+    TEST_CHECK_MODEL(testErrorPropClosure, sicdModel, "example-sicd-1.3.0-errs-noapo-composite.xml");
 
     TEST_CHECK_MODEL(testG2IErrorPropConsistency, sicdModel, "cropped_sicd_120.nitf");
     TEST_CHECK_MODEL(testG2IErrorPropConsistency, sicdModel, "example-sicd-1.5.xml");
+    TEST_CHECK_MODEL(testG2IErrorPropConsistency, sicdModel, "example-sicd-1.3.0-errs-noapo-composite.xml");
 
     TEST_CHECK_MODEL(testImageIdentifier, siddModel, "cropped_sidd.nitf");
     TEST_CHECK_MODEL(testImageIdentifier, sicdModel, "cropped_sicd_120.nitf");
