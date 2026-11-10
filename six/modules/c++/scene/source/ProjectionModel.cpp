@@ -951,9 +951,9 @@ ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivit
     const Vector3& pt0,
     const Vector3& u_gpn0) const
 {
-    // SAM_H figure out how to get Row/Col_SS in here
-    const double Row_SS = 1.767770815176;
-    const double Col_SS = 1.6700387835765;
+    // TODO: IPDD recommends using the sample spacing
+    const double Row_SS = 1.0;
+    const double Col_SS = 1.0;
 
     // Get base image location corresponding to pt0
     types::RowCol<double> il0 = sceneToImage(pt0);
@@ -1238,7 +1238,8 @@ void ProjectionModel::populateUniformErrorModel()
     }
     else if (mErrors.mCompositeApoErrorCovar.normSq() != 0.)
     {
-        mUniformErrorCovariance.addInPlace(mErrors.mCompositeApoErrorCovar, 7, 7);
+        mUniformErrorCovariance.addInPlace(mErrors.mCompositeApoErrorCovar,
+            scene::AdjustableParams::MONO_NUM_PARAMS, scene::AdjustableParams::MONO_NUM_PARAMS);
     }
     else if (mErrors.mSensorErrorCovar.normSq() != 0.)
     {
@@ -1271,7 +1272,8 @@ void ProjectionModel::populateUniformErrorModel()
     }
     else if (mErrors.mCompositeErrorCovar.normSq() != 0.)
     {
-        mUniformErrorCovariance.addInPlace(mErrors.mCompositeErrorCovar, 7, 7);
+        mUniformErrorCovariance.addInPlace(mErrors.mCompositeErrorCovar,
+            scene::AdjustableParams::MONO_NUM_PARAMS, scene::AdjustableParams::MONO_NUM_PARAMS);
     }
     else
     {
@@ -1285,10 +1287,6 @@ void ProjectionModel::populateUniformErrorModel()
         mUniformErrorCovariance[4][4] = 0.1;
         mUniformErrorCovariance[5][5] = 0.1;
         mUniformErrorCovariance[6][6] = 0.1;
-
-        //mUniformClockVar = 1e-12;
-        //mUniformUnmodeledRgAz = {1., 0., 0., 1.};
-        //mUniformUnmodeledRRdot = {1., 0., 0., 1.};
     }
 
     // The uniform component matrix is now populated from some error source.  If
@@ -1328,11 +1326,13 @@ MatrixMxN<2, 2> ProjectionModel::uniformModeledError(const Vector3& il0) const
     MatrixMxN<2, 2> M_RGAZ_RRdot = -spMats.m_SPXY_RRdot;
     MatrixMxN<2, 2> c_ilpt_rgaz = M_RGAZ_RRdot * C_ILPT_RRdot * M_RGAZ_RRdot.transpose();
 
+    constexpr size_t MONO_NUM_PARAMS = scene::AdjustableParams::MONO_NUM_PARAMS;
+
     MatrixMxN<2, 2> unmodeledRgAz;
-    unmodeledRgAz(0, 0) = mUniformErrorCovariance(7, 7);
-    unmodeledRgAz(0, 1) = mUniformErrorCovariance(7, 8);
-    unmodeledRgAz(1, 0) = mUniformErrorCovariance(8, 7);
-    unmodeledRgAz(1, 1) = mUniformErrorCovariance(8, 8);
+    unmodeledRgAz(0, 0) = mUniformErrorCovariance(MONO_NUM_PARAMS + 0, MONO_NUM_PARAMS + 0);
+    unmodeledRgAz(0, 1) = mUniformErrorCovariance(MONO_NUM_PARAMS + 0, MONO_NUM_PARAMS + 1);
+    unmodeledRgAz(1, 0) = mUniformErrorCovariance(MONO_NUM_PARAMS + 1, MONO_NUM_PARAMS + 0);
+    unmodeledRgAz(1, 1) = mUniformErrorCovariance(MONO_NUM_PARAMS + 1, MONO_NUM_PARAMS + 1);
 
     return c_ilpt_rgaz + unmodeledRgAz;
 }
@@ -2159,7 +2159,7 @@ Vector3 ProjectionModel::contourToGroundPlane(
     {
         // (2) Compute range and range rate parameters relative to G(n)
         // We can evaluate the range/range-rate components for gPoint using our vector logic
-        // from section 5.3.1 (Vol 3. pg 64) (SAMH can we combine this somehow?)
+        // from section 5.3.1 (Vol 3. pg 64)
         Vector3 bP, bPDot, uSPN;
         double rAvg_n, rDotAvg_n;
         computePTRRdotParamsFromDoc(
@@ -2321,7 +2321,7 @@ ImageLocationSensitivityMatrices ProjectionModel::computeImageLocationSensitivit
     const Vector3& pt0,
     const Vector3& u_gpn0) const
 {
-    // SAM_H figure out how to get Row/Col_SS in here
+    // TODO: IPDD recommends using the sample spacing
     const double Row_SS = 1.0;
     const double Col_SS = 1.0;
 
@@ -2570,6 +2570,7 @@ ProjectionModel::computePVTSensitivityMatrices(const Vector3& pt0) const
 void ProjectionModel::populateUniformErrorModel()
 {
     mUniformErrorCovariance.scale(0.);
+    mUniformUnmodeledIL.scale(0.);
     mUniformUnmodeledRRdot.scale(0.);
 
     if (mErrors.mBistaticApoErrorCovar.normSq() != 0.)
@@ -2598,7 +2599,8 @@ void ProjectionModel::populateUniformErrorModel()
 
         // Extract blocks from mBistaticSensorErrorCovar (16x16)
         // Top-left 6x6: Tx PV, Bottom-right 6x6 of PV block: Rcv PV, Off-diagonal: Cross-covariance
-        // SAMH kept a single block to mimic the monostatic 7x7... maybe not a good idea
+
+        // This was kept as a single block to mimic the monostatic 7x7.  Maybe it was not a good idea.
         math::linear::MatrixMxN<6, 6> c_xif_xpv;
         math::linear::MatrixMxN<6, 6> c_rif_rpv;
         math::linear::MatrixMxN<6, 6> cc_xif_rif_xpv_rpv;

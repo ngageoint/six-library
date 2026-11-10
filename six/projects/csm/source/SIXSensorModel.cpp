@@ -41,6 +41,7 @@ using math::linear::MatrixMxN;
 // specifically for monostatic images
 constexpr size_t MONO_COMPOSITE_RG = scene::AdjustableParams::MONO_NUM_PARAMS + 0;
 constexpr size_t MONO_COMPOSITE_AZ = scene::AdjustableParams::MONO_NUM_PARAMS + 1;
+constexpr size_t MONO_ADDL_PARAMS = 2;
 
 namespace
 {
@@ -238,7 +239,7 @@ int SIXSensorModel::getNumParameters() const
 {
     if (isMonostatic())
     {
-        return mProjection->getAdjustableParams().getNumParams() + 2;
+        return mProjection->getAdjustableParams().getNumParams() + MONO_ADDL_PARAMS;
     }
     return mProjection->getAdjustableParams().getNumParams();
 }
@@ -522,57 +523,9 @@ csm::RasterGM::SensorPartials SIXSensorModel::computeSensorPartials(
 
     try
     {
-        const scene::Vector3 sceneGroundPt(toVector3(groundPt));
-
-        const types::RowCol<double> pixelPt = fromPixel(imagePt);
-
-        auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
-        auto* biProj = dynamic_cast<scene::bistatic::ProjectionModel*>(mProjection.get());
-
-        math::linear::Matrix2D<double> sensorPartials;
-        if (monoProj)
-        {
-            math::linear::Matrix2D<double> first7 = monoProj->sceneToImageSensorPartials(sceneGroundPt, pixelPt);
-            sensorPartials = math::linear::Matrix2D<double>(2, 9);
-            for (size_t r = 0; r < 2; r++)
-            {
-                for (size_t c = 0; c < 7; c++)
-                {
-                    sensorPartials(r, c) = first7(r, c);
-                }
-            }
-
-            scene::ImageLocationSensitivityMatrices ilMats = monoProj->computeImageLocationSensitivityMatrices(sceneGroundPt);
-
-            // Augment the partials matrix for the additional sensor model parameters
-            sensorPartials(0, 7) = ilMats.m_IL_SPXY(0, 0);
-            sensorPartials(1, 7) = ilMats.m_IL_SPXY(1, 0);
-            sensorPartials(0, 8) = ilMats.m_IL_SPXY(0, 1);
-            sensorPartials(1, 8) = ilMats.m_IL_SPXY(1, 1);
-        }
-        else if (biProj)
-        {
-            sensorPartials = biProj->sceneToImageSensorPartials(sceneGroundPt, pixelPt);
-        }
-        else
-        {
-            throw csm::Error(csm::Error::UNKNOWN_ERROR,
-                    "Unrecognized collection type",
-                    "SIXSensorModel::computeSensorPartials");
-        }
-
-        // TODO: Currently no way to determine the actual precision that was
-        //       achieved, so setting it to the desired precision
-        if (achievedPrecision)
-        {
-            *achievedPrecision = desiredPrecision;
-        }
-
-        // Return value is in pixels / sensor units
-        types::RowCol<double> ss = getSampleSpacing();
-        return csm::RasterGM::SensorPartials(
-                sensorPartials[0][index] / ss.row,
-                sensorPartials[1][index] / ss.col);
+        auto allPartials = computeAllSensorPartials(
+            imagePt, groundPt, csm::param::VALID, desiredPrecision, achievedPrecision, warnings);
+        return allPartials[index];
     }
     catch (const except::Exception& ex)
     {
@@ -617,7 +570,7 @@ SIXSensorModel::computeAllSensorPartials(
         const csm::ImageCoord& imagePt,
         const csm::EcefCoord& groundPt,
         csm::param::Set pSet,
-         double desiredPrecision,
+        double desiredPrecision,
         double* achievedPrecision,
         csm::WarningList* warnings) const
 {
@@ -632,23 +585,23 @@ SIXSensorModel::computeAllSensorPartials(
         math::linear::Matrix2D<double> sensorPartials;
         if (monoProj)
         {
-            math::linear::Matrix2D<double> first7 = monoProj->sceneToImageSensorPartials(sceneGroundPt, pixelPt);
-            sensorPartials = math::linear::Matrix2D<double>(2, 9);
+            math::linear::Matrix2D<double> basePartials = monoProj->sceneToImageSensorPartials(sceneGroundPt, pixelPt);
+            sensorPartials = math::linear::Matrix2D<double>(2, scene::AdjustableParams::MONO_NUM_PARAMS + MONO_ADDL_PARAMS);
             for (size_t r = 0; r < 2; r++)
             {
-                for (size_t c = 0; c < 7; c++)
+                for (size_t c = 0; c < scene::AdjustableParams::MONO_NUM_PARAMS; c++)
                 {
-                    sensorPartials(r, c) = first7(r, c);
+                    sensorPartials(r, c) = basePartials(r, c);
                 }
             }
 
             scene::ImageLocationSensitivityMatrices ilMats = monoProj->computeImageLocationSensitivityMatrices(sceneGroundPt);
 
             // Augment the partials matrix for the additional sensor model parameters
-            sensorPartials(0, 7) = ilMats.m_IL_SPXY(0, 0);
-            sensorPartials(1, 7) = ilMats.m_IL_SPXY(1, 0);
-            sensorPartials(0, 8) = ilMats.m_IL_SPXY(0, 1);
-            sensorPartials(1, 8) = ilMats.m_IL_SPXY(1, 1);
+            sensorPartials(0, MONO_COMPOSITE_RG) = ilMats.m_IL_SPXY(0, 0);
+            sensorPartials(1, MONO_COMPOSITE_RG) = ilMats.m_IL_SPXY(1, 0);
+            sensorPartials(0, MONO_COMPOSITE_AZ) = ilMats.m_IL_SPXY(0, 1);
+            sensorPartials(1, MONO_COMPOSITE_AZ) = ilMats.m_IL_SPXY(1, 1);
         }
         else if (biProj)
         {

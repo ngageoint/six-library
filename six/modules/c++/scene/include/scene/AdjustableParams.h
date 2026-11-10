@@ -31,7 +31,6 @@
 
 namespace scene
 {
-// TODO: These used to be RIC_ECF but are now ECF
 struct SIX_SCENE_API AdjustableParams
 {
     enum ScopeEnum

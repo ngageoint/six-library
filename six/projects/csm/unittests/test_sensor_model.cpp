@@ -1422,14 +1422,19 @@ MODEL_TEST_CASE(testErrorPropClosure)
     csm::EcefCoordCovar gc = model->imageToGround(ic, 75., 100.);
     csm::ImageCoordCovar ic2 = model->groundToImage(gc);
 
+    MatrixMxN<2, 2> icCovar(ic.covariance);
+    MatrixMxN<2, 2> unmodeled(model->getUnmodeledError(ic));
+    MatrixMxN<2, 2> ic2Covar(ic2.covariance);
+    MatrixMxN<2, 2> withoutUnmodeled = ic2Covar - unmodeled - unmodeled;
+
     constexpr double tol = 1e-6;
 
     TEST_ASSERT_ALMOST_EQ_EPS(ic.line, ic2.line, tol);
     TEST_ASSERT_ALMOST_EQ_EPS(ic.samp, ic2.samp, tol);
-    TEST_ASSERT_ALMOST_EQ_EPS(ic.covar2d(0, 1), ic2.covar2d(0, 1), tol);
-    TEST_ASSERT_ALMOST_EQ_EPS(ic.covar2d(0, 0), ic2.covar2d(0, 0), tol);
-    TEST_ASSERT_ALMOST_EQ_EPS(ic.covar2d(1, 0), ic2.covar2d(1, 0), tol);
-    TEST_ASSERT_ALMOST_EQ_EPS(ic.covar2d(1, 1), ic2.covar2d(1, 1), tol);
+    TEST_ASSERT_ALMOST_EQ_EPS(withoutUnmodeled(0, 1), icCovar(0, 1), tol);
+    TEST_ASSERT_ALMOST_EQ_EPS(withoutUnmodeled(0, 0), icCovar(0, 0), tol);
+    TEST_ASSERT_ALMOST_EQ_EPS(withoutUnmodeled(1, 0), icCovar(1, 0), tol);
+    TEST_ASSERT_ALMOST_EQ_EPS(withoutUnmodeled(1, 1), icCovar(1, 1), tol);
 }
 
 MODEL_TEST_CASE(testG2IErrorPropConsistency)
@@ -1449,16 +1454,15 @@ MODEL_TEST_CASE(testG2IErrorPropConsistency)
     gp.x = refPt.x;
     gp.y = refPt.y;
     gp.z = refPt.z;
-    const double sf = 1.0;
-    gp.covariance[0] = sf * 3.5089483620702071675623301e+02;
-    gp.covariance[1] = sf * -3.6336253267048226689439616e+02;
-    gp.covariance[2] = sf * 3.8943399459752362190556596e+02;
-    gp.covariance[3] = sf * -3.6336253267048226689439616e+02;
-    gp.covariance[4] = sf * 3.7826290269986213843367295e+02;
-    gp.covariance[5] = sf * -4.0496109366748652291789767e+02;
-    gp.covariance[6] = sf * 3.8943399459752362190556596e+02;
-    gp.covariance[7] = sf * -4.0496109366748652291789767e+02;
-    gp.covariance[8] = sf * 4.3587136886444790206951438e+02;
+    gp.covariance[0] = 3.5089483620702071675623301e+02;
+    gp.covariance[1] = -3.6336253267048226689439616e+02;
+    gp.covariance[2] = 3.8943399459752362190556596e+02;
+    gp.covariance[3] = -3.6336253267048226689439616e+02;
+    gp.covariance[4] = 3.7826290269986213843367295e+02;
+    gp.covariance[5] = -4.0496109366748652291789767e+02;
+    gp.covariance[6] = 3.8943399459752362190556596e+02;
+    gp.covariance[7] = -4.0496109366748652291789767e+02;
+    gp.covariance[8] = 4.3587136886444790206951438e+02;
 
     csm::ImageCoordCovar ic = model->groundToImage(gp);
     MatrixMxN<2, 2> modelCovar(ic.covariance);
@@ -1482,13 +1486,118 @@ MODEL_TEST_CASE(testG2IErrorPropConsistency)
     auto prod1 = J_is * C_sensor * J_is.transpose();
     auto prod2 = J_ig * MatrixMxN<3, 3>(gp.covariance) * J_ig.transpose();
 
-    auto sum = prod1 + prod2;
+    auto sum = prod1 + prod2 + ue;
 
     const double tol = 1e-6;
     TEST_ASSERT_ALMOST_EQ_EPS(sum(0, 0), modelCovar(0, 0), tol);
     TEST_ASSERT_ALMOST_EQ_EPS(sum(0, 1), modelCovar(0, 1), tol);
     TEST_ASSERT_ALMOST_EQ_EPS(sum(1, 0), modelCovar(1, 0), tol);
     TEST_ASSERT_ALMOST_EQ_EPS(sum(1, 1), modelCovar(1, 1), tol);
+}
+
+MODEL_TEST_CASE(testI2GErrorPropConsistency)
+{
+    // This test is inspired by one found in the GSET software
+    TestHarness& harness = TestHarness::getInstance();
+    const auto filename = harness.find(modelName, fileName);
+    const csm::Plugin& plugin = harness.plugin();
+
+    csm::Isd isd = csm::Isd(filename.string());
+
+    std::unique_ptr<csm::RasterGM> model(reinterpret_cast<csm::RasterGM*>(
+            plugin.constructModelFromISD(isd, modelName)));
+    const size_t np = model->getNumParameters();
+
+    csm::ImageCoordCovar ic(0, 0);
+    ic.covariance[0] = 0.510469;
+    ic.covariance[1] = 0.0767005;
+    ic.covariance[2] = 0.0767005;
+    ic.covariance[3] = 1.15246;
+
+    const double height = -100.;
+    const double heightVar = 6.25;
+    csm::EcefCoordCovar gp = model->imageToGround(ic, height, heightVar);
+
+    MatrixMxN<2, 2> ue(model->getUnmodeledError(ic));
+
+    for (size_t i1 = 0; i1 < np; i1++)
+    {
+        for (size_t i2 = i1 + 1; i2 < np; i2++)
+        {
+            double var1 = model->getParameterCovariance(i1, i1);
+            double var2 = model->getParameterCovariance(i2, i2);
+            if (model->getParameterCovariance(i1, i2) == 0.)
+            {
+                model->setParameterCovariance(i1, i2, var1 * var2 * 0.000001);
+                model->setParameterCovariance(i2, i1, var1 * var2 * 0.000001);
+            }
+        }
+    }
+
+    math::linear::Matrix2D<double> C_sensor(np, np, model->getCovarianceMatrix());
+
+    math::linear::Matrix2D<double> J_is(2, np);
+    auto csp = model->computeAllSensorPartials(gp);
+    for (size_t ii = 0; ii < np; ii++)
+    {
+        J_is(0, ii) = csp[ii].first;
+        J_is(1, ii) = csp[ii].second;
+    }
+
+    MatrixMxN<2, 3> J_ig(model->computeGroundPartials(gp));
+
+    math::linear::Matrix2D<double> sigma(3+np, 3+np);
+    sigma(0,0) = ic.covariance[0] + ue(0, 0);
+    sigma(0,1) = ic.covariance[1] + ue(0, 1);
+    sigma(1,0) = ic.covariance[2] + ue(1, 0);
+    sigma(1,1) = ic.covariance[3] + ue(1, 1);
+    sigma(2,2) = heightVar;
+
+    for (int ii = 0; ii < np; ii++)
+    {
+        for (int jj = 0; jj < np; jj++)
+        {
+            sigma(3+ii, 3+jj) = C_sensor(ii, jj);
+        }
+    }
+
+    const double a = scene::WGS84EllipsoidModel::EQUATORIAL_RADIUS_METERS;
+    const double b = scene::WGS84EllipsoidModel::POLAR_RADIUS_METERS;
+    math::linear::Matrix2D<double> A(3, 3+np);
+    A(0, 0) = 1;
+    A(1, 1) = 1;
+    A(2, 2) = -2.0 * ((math::square(gp.x) + math::square(gp.y)) /
+                          math::cube(a + height) +
+                  math::square(gp.z) / math::cube(b + height));
+    for (int ii = 0; ii < 2; ii++)
+    {
+        for (int jj = 0; jj < np; jj++)
+        {
+            A(ii, 3 + jj) = J_is(ii, jj);
+        }
+    }
+
+    MatrixMxN<3, 3> B;
+    B.addInPlace(J_ig);
+    B(2, 0) = 2 * gp.x / math::square(a + height);
+    B(2, 1) = 2 * gp.y / math::square(a + height);
+    B(2, 2) = 2 * gp.z / math::square(b + height);
+
+    auto inner_ = A * sigma * A.transpose();
+    MatrixMxN<3, 3> inner(inner_.get());
+
+    auto approx = math::linear::inverse(B.transpose()*math::linear::inverse(inner)*B);
+
+    const double tol = 0.3;
+    TEST_ASSERT_ALMOST_EQ_EPS(approx(0, 0), gp.covar2d(0, 0), tol);
+    TEST_ASSERT_ALMOST_EQ_EPS(approx(0, 1), gp.covar2d(0, 1), tol);
+    TEST_ASSERT_ALMOST_EQ_EPS(approx(0, 2), gp.covar2d(0, 2), tol);
+    TEST_ASSERT_ALMOST_EQ_EPS(approx(1, 0), gp.covar2d(1, 0), tol);
+    TEST_ASSERT_ALMOST_EQ_EPS(approx(1, 1), gp.covar2d(1, 1), tol);
+    TEST_ASSERT_ALMOST_EQ_EPS(approx(1, 2), gp.covar2d(1, 2), tol);
+    TEST_ASSERT_ALMOST_EQ_EPS(approx(2, 0), gp.covar2d(2, 0), tol);
+    TEST_ASSERT_ALMOST_EQ_EPS(approx(2, 1), gp.covar2d(2, 1), tol);
+    TEST_ASSERT_ALMOST_EQ_EPS(approx(2, 2), gp.covar2d(2, 2), tol);
 }
 
 MODEL_TEST_CASE(testImageIdentifier)
@@ -1554,11 +1663,30 @@ TEST_MAIN(
     TEST_CHECK_MODEL(testErrorPropClosure, siddModel, "cropped_sidd.nitf");
     TEST_CHECK_MODEL(testErrorPropClosure, sicdModel, "cropped_sicd_120.nitf");
     TEST_CHECK_MODEL(testErrorPropClosure, sicdModel, "example-sicd-1.5.xml");
+    TEST_CHECK_MODEL(testErrorPropClosure, sicdModel, "example-sicd-1.5-noapo-composite.xml");
+    TEST_CHECK_MODEL(testErrorPropClosure, sicdModel, "example-sicd-1.5-noapo-component.xml");
+    TEST_CHECK_MODEL(testErrorPropClosure, sicdModel, "example-sicd-1.5-apo-composite.xml");
+    TEST_CHECK_MODEL(testErrorPropClosure, sicdModel, "example-sicd-1.5-apo-component.xml");
     TEST_CHECK_MODEL(testErrorPropClosure, sicdModel, "example-sicd-1.3.0-errs-noapo-composite.xml");
+    TEST_CHECK_MODEL(testErrorPropClosure, sicdModel, "example-sicd-1.3.0-errs-noapo-component.xml");
 
     TEST_CHECK_MODEL(testG2IErrorPropConsistency, sicdModel, "cropped_sicd_120.nitf");
     TEST_CHECK_MODEL(testG2IErrorPropConsistency, sicdModel, "example-sicd-1.5.xml");
+    TEST_CHECK_MODEL(testG2IErrorPropConsistency, sicdModel, "example-sicd-1.5-noapo-composite.xml");
+    TEST_CHECK_MODEL(testG2IErrorPropConsistency, sicdModel, "example-sicd-1.5-noapo-component.xml");
+    TEST_CHECK_MODEL(testG2IErrorPropConsistency, sicdModel, "example-sicd-1.5-apo-composite.xml");
+    TEST_CHECK_MODEL(testG2IErrorPropConsistency, sicdModel, "example-sicd-1.5-apo-component.xml");
     TEST_CHECK_MODEL(testG2IErrorPropConsistency, sicdModel, "example-sicd-1.3.0-errs-noapo-composite.xml");
+    TEST_CHECK_MODEL(testG2IErrorPropConsistency, sicdModel, "example-sicd-1.3.0-errs-noapo-component.xml");
+
+    TEST_CHECK_MODEL(testI2GErrorPropConsistency, sicdModel, "cropped_sicd_120.nitf");
+    TEST_CHECK_MODEL(testI2GErrorPropConsistency, sicdModel, "example-sicd-1.5.xml");
+    TEST_CHECK_MODEL(testI2GErrorPropConsistency, sicdModel, "example-sicd-1.5-noapo-composite.xml");
+    TEST_CHECK_MODEL(testI2GErrorPropConsistency, sicdModel, "example-sicd-1.5-noapo-component.xml");
+    TEST_CHECK_MODEL(testI2GErrorPropConsistency, sicdModel, "example-sicd-1.5-apo-composite.xml");
+    TEST_CHECK_MODEL(testI2GErrorPropConsistency, sicdModel, "example-sicd-1.5-apo-component.xml");
+    TEST_CHECK_MODEL(testI2GErrorPropConsistency, sicdModel, "example-sicd-1.3.0-errs-noapo-composite.xml");
+    TEST_CHECK_MODEL(testI2GErrorPropConsistency, sicdModel, "example-sicd-1.3.0-errs-noapo-component.xml");
 
     TEST_CHECK_MODEL(testImageIdentifier, siddModel, "cropped_sidd.nitf");
     TEST_CHECK_MODEL(testImageIdentifier, sicdModel, "cropped_sicd_120.nitf");
