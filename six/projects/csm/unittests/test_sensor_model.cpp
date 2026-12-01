@@ -392,8 +392,8 @@ TEST_CASE(testPluginParams)
     const csm::Plugin& plugin = harness.plugin();
 
     TEST_ASSERT_EQ(plugin.getPluginName(), "SIX");
-    TEST_ASSERT_EQ(plugin.getManufacturer(), "Arka");
-    TEST_ASSERT_EQ(plugin.getReleaseDate(), "20250301");
+    TEST_ASSERT_EQ(plugin.getManufacturer(), "CACI");
+    TEST_ASSERT_EQ(plugin.getReleaseDate(), "20261201");
     TEST_ASSERT_EQ(plugin.getNumModels(), 3);
 
     TEST_ASSERT_EQ(plugin.getModelName(0), "SICD_SENSOR_MODEL");

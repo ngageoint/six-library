@@ -78,7 +78,7 @@ namespace CSM
 {
 // The VERSION field should be kept in sync with that in SICDSensorModel.  The
 // SICD version is used to determine the filename for cmake builds.
-const csm::Version SIDDPolySensorModel::VERSION(1, 2, 0);
+const csm::Version SIDDPolySensorModel::VERSION(1, 3, 0);
 const char SIDDPolySensorModel::NAME[] = "SIDD_POLY_SENSOR_MODEL";
 
 SIDDPolySensorModel::SIDDPolySensorModel(const csm::Isd& isd,

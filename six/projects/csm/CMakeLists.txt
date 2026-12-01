@@ -32,13 +32,15 @@ message("Extracted CSM plugin version string ${PLUGIN_VERSION} from source")
 
 if("${CMAKE_SYSTEM_NAME}" MATCHES "Linux")
     set(PLATFORM_NAME "linux")
+    set(PLUGIN_SUFFIX "")
 elseif("${CMAKE_SYSTEM_NAME}" MATCHES "Windows")
     set(PLATFORM_NAME "win")
+    set(PLUGIN_SUFFIX "[U]")
 else()
     message(FATAL_ERROR "Platform not recognized.  Unable to determine CSM plugin filename.")
 endif()
 
-set(PLUGIN_FILENAME "SIX_SAR_ARKA_${PLUGIN_VERSION}_${PLATFORM_NAME}_CSM${csmapi_VERSION}")
+set(PLUGIN_FILENAME "SIX_SAR_CACI_${PLUGIN_VERSION}_${PLATFORM_NAME}_CSM${csmapi_VERSION}${PLUGIN_SUFFIX}")
 
 # Build two libraries:
 #

@@ -39,8 +39,8 @@ namespace six
 namespace CSM
 {
 const char SIXPlugin::PLUGIN_NAME[] = "SIX";
-const char SIXPlugin::MANUFACTURER[] = "Arka";
-const char SIXPlugin::RELEASE_DATE[] = "20250301";
+const char SIXPlugin::MANUFACTURER[] = "CACI";
+const char SIXPlugin::RELEASE_DATE[] = "20261201";
 const size_t SIXPlugin::SICD_MODEL_INDEX;
 const size_t SIXPlugin::SIDD_MODEL_INDEX;
 const size_t SIXPlugin::SIDD_POLY_MODEL_INDEX;
