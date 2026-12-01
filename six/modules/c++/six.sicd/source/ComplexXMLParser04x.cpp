@@ -41,7 +41,7 @@ ComplexXMLParser04x::ComplexXMLParser04x(
     ComplexXMLParser(strVersion, addClassAttributes, std::move(comParser), log, ownLog)
 {
 }
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
 ComplexXMLParser04x::ComplexXMLParser04x(
     const std::string& strVersion,
     bool addClassAttributes,

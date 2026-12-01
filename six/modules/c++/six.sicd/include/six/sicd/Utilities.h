@@ -63,7 +63,7 @@ public:
     /*!
      * Get information in or deriveable from the ComplexData.
      */
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
     static void getModelComponents(
         const ComplexData& complexData,
         mem::auto_ptr<scene::SceneGeometry>& geometry,
@@ -119,7 +119,7 @@ public:
      *           six::sicd::Utilities::getWidebandData
      *
      */
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
     static void readSicd(const std::string& sicdPathname,
                          const std::vector<std::string>& schemaPaths,
                          mem::auto_ptr<ComplexData>& complexData,
@@ -170,7 +170,7 @@ public:
      *           six::sicd::Utilities::getWidebandData
      *
      */
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
     static void readSicd(const std::string& sicdPathname,
                          const std::vector<std::string>& schemaPaths,
                          size_t orderX,
@@ -511,7 +511,7 @@ public:
      * \throws except::Exception if the provided reader is not a SICD or
      *  projection polynomials can't be computed.
      */
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
     static void getProjectionPolys(
         const NITFReadControl& reader,
         size_t orderX,

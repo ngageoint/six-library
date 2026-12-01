@@ -91,7 +91,7 @@ public:
      *
      */
     void addData(std::unique_ptr<Data>&& data);
-#if !CODA_OSS_cpp17    
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
     void addData(mem::auto_ptr<Data> data);
 #endif
 
@@ -101,7 +101,7 @@ public:
      * derived data.
      */
     void addData(std::unique_ptr<Data>&& data, std::unique_ptr<Legend>&& legend);
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
     void addData(mem::auto_ptr<Data> data, mem::auto_ptr<Legend> legend);
 #endif
 
@@ -193,7 +193,7 @@ private:
 
     void addData(std::unique_ptr<Data>&& data,
                  mem::ScopedCopyablePtr<Legend> legend);
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
     void addData(mem::auto_ptr<Data> data,
                  mem::ScopedCopyablePtr<Legend> legend);
 #endif

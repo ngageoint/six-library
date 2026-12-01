@@ -41,7 +41,7 @@ public:
                      std::unique_ptr<SICommonXMLParser>&& comParser,
                      logging::Logger* log = nullptr,
                      bool ownLog = false);
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
         ComplexXMLParser(const std::string& version,
                      bool addClassAttributes,
                      mem::auto_ptr<SICommonXMLParser> comParser,
@@ -245,4 +245,3 @@ private:
 }
 
 #endif
-

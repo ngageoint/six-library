@@ -61,7 +61,7 @@ void Container::addData(std::unique_ptr<Data>&& data,
     mem::ScopedCloneablePtr<Data> cloneableData(data.release());
     mData.push_back(DataPair(cloneableData, legend));
 }
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
 void Container::addData(mem::auto_ptr<Data> data,
                         mem::ScopedCopyablePtr<Legend> legend)
 {
@@ -73,7 +73,7 @@ void Container::addData(std::unique_ptr<Data>&& data)
 {
     addData(std::move(data), nullLegend());
 }
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
 void Container::addData(mem::auto_ptr<Data> data)
 {
     addData(std::unique_ptr<Data>(data.release()));
@@ -91,7 +91,7 @@ void Container::addData(std::unique_ptr<Data>&& data, std::unique_ptr<Legend>&& 
     mem::ScopedCopyablePtr<Legend> copyableLegend(legend.release());
     addData(std::move(data), copyableLegend);
 }
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
 void Container::addData(mem::auto_ptr<Data> data, mem::auto_ptr<Legend> legend)
 {
     addData(std::unique_ptr<Data>(data.release()), std::unique_ptr<Legend>(legend.release()));

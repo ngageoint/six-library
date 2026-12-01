@@ -56,7 +56,7 @@ DerivedXMLParser::DerivedXMLParser(const std::string& strVersion,
     logging::Logger& log) : XMLParser(versionToURI(strVersion), false, log),
     mCommon(std::move(comParser)) { }
 
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
 DerivedXMLParser::DerivedXMLParser(
         const std::string& strVersion,
         mem::auto_ptr<six::SICommonXMLParser> comParser,

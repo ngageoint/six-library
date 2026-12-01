@@ -98,7 +98,7 @@ void NITFWriteControl::setNITFHeaderCreator(
 {
     mNITFHeaderCreator.reset(headerCreator.release());
 }
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
 void NITFWriteControl::setNITFHeaderCreator(
         mem::auto_ptr<six::NITFHeaderCreator> headerCreator)
 {
@@ -644,4 +644,3 @@ void NITFWriteControl::addAdditionalDES(
     mNITFHeaderCreator->addAdditionalDES(segmentWriter);
 }
 }
-

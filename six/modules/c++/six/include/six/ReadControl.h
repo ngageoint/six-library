@@ -158,7 +158,7 @@ struct ReadControl
      * \return Buffer of image data.  This is simply equal to buffer.get() and
      * is provided as a convenience.
      */
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
     template<typename T>
     T* interleaved(Region& region, size_t imageNumber,
            mem::auto_ptr<T[]>& buffer)
