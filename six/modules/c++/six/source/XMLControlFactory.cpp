@@ -58,7 +58,7 @@ void XMLControlRegistry::addCreator(const std::string& identifier,
     // At this point we've taken ownership
     creator.release();
 }
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
 void XMLControlRegistry::addCreator(const std::string& identifier,
                                     mem::auto_ptr<XMLControlCreator> creator)
 {

@@ -94,7 +94,7 @@ struct XMLControlRegistry
 
     void addCreator(const std::string& identifier,
                     std::unique_ptr<XMLControlCreator>&& creator);
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
     void addCreator(const std::string& identifier,
                     mem::auto_ptr<XMLControlCreator> creator);
 #endif
@@ -114,7 +114,7 @@ struct XMLControlRegistry
     {
         addCreator(dataType.toString(), std::move(creator));
     }
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
     void addCreator(DataType dataType,
                     mem::auto_ptr<XMLControlCreator> creator)
     {

@@ -22,6 +22,7 @@
 #include <cphd/ByteSwap.h>
 
 #include <string>
+#include <cstring>
 #include <std/memory>
 
 #include <sys/Conf.h>
@@ -41,14 +42,8 @@ template <typename T>
 inline
 void byteSwap(const void* in, T& out)
 {
-    const std::byte* const inPtr = static_cast<const std::byte*>(in);
-    std::byte* const outPtr = reinterpret_cast<std::byte*>(&out);
-
-    for (size_t ii = 0, jj = sizeof(T) - 1; ii < jj; ++ii, --jj)
-    {
-        outPtr[ii] = inPtr[jj];
-        outPtr[jj] = inPtr[ii];
-    }
+    std::memcpy(&out, in, sizeof(T));
+    sys::byteSwap(&out, static_cast<unsigned short>(sizeof(T)), 1);
 }
 
 class ByteSwapRunnable : public sys::Runnable

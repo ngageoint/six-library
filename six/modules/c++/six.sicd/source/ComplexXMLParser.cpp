@@ -45,7 +45,7 @@ ComplexXMLParser::ComplexXMLParser(const std::string& strVersion,
     mCommon(comParser.release())
 {
 }
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
 ComplexXMLParser::ComplexXMLParser(const std::string& strVersion,
                                    bool addClassAttributes,
                                    mem::auto_ptr<six::SICommonXMLParser> comParser,
@@ -1784,4 +1784,3 @@ XMLElem ComplexXMLParser::convertMatchInformationToXML(
 }
 }
 }
-

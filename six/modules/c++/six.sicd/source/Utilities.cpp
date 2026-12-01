@@ -386,7 +386,7 @@ static void getModelComponents_(const ComplexData& complexData,
         AreaPlaneUtility::deriveAreaPlane(complexData, areaPlane);
     }
 }
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
 void Utilities::getModelComponents(const ComplexData& complexData,
         mem::auto_ptr<scene::SceneGeometry>& geometry,
         mem::auto_ptr<scene::ProjectionModel>& projectionModel,
@@ -595,7 +595,7 @@ static void readSicd_(const std::string& sicdPathname,
     // own an XMLControlRegistry
     reader.setXMLControlRegistry();
 }
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
 void Utilities::readSicd(const std::string& sicdPathname,
                          const std::vector<std::string>& schemaPaths,
                          mem::auto_ptr<ComplexData>& complexData,
@@ -660,7 +660,7 @@ static void readSicd_(const std::string& sicdPathname,
 
     reader.setXMLControlRegistry();
 }
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
 void Utilities::readSicd(const std::string& sicdPathname,
                          const std::vector<std::string>& schemaPaths,
                          size_t orderX,
@@ -1381,7 +1381,7 @@ static void getProjectionPolys_(const NITFReadControl& reader,
                                outputRowColToSlantRow,
                                outputRowColToSlantCol);
 }
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
 void Utilities::getProjectionPolys(const NITFReadControl& reader,
                                    size_t orderX,
                                    size_t orderY,

@@ -188,7 +188,7 @@ public:
      * \param headerCreator Populated NITF header creator
      */
     void setNITFHeaderCreator(std::unique_ptr<six::NITFHeaderCreator>&& headerCreator);
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
     void setNITFHeaderCreator(mem::auto_ptr<six::NITFHeaderCreator> headerCreator);
 #endif
 

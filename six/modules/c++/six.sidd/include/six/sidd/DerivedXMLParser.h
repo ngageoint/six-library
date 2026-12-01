@@ -67,7 +67,7 @@ protected:
     DerivedXMLParser(const std::string& version,
         std::unique_ptr<six::SICommonXMLParser>&&,
         logging::Logger&);
-#if !CODA_OSS_cpp17
+#if !CODA_OSS_cpp17 && !CODA_OSS_no_autoptr
     DerivedXMLParser(const std::string& version,
         mem::auto_ptr<six::SICommonXMLParser> comParser,
         logging::Logger* log = nullptr, bool ownLog = false);
