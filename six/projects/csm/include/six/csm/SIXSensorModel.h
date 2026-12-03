@@ -53,6 +53,13 @@ public:
 
 public: // Model methods
     /*
+     * Returns the version of the sensor model
+     *
+     * \return The version of the sensor model
+     */
+    csm::Version getVersion() const override;
+
+    /*
      * Returns a description of the trajectory identifier
      *
      * \return UNKNOWN

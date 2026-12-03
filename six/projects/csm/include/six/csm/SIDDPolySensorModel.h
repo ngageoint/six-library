@@ -47,7 +47,6 @@ namespace CSM
 class SIDDPolySensorModel : public SIDDSensorModel
 {
 public:
-    static const csm::Version VERSION;
     static const char NAME[];
 
     /**
@@ -71,13 +70,6 @@ public:
                         const std::string& dataDir);
 
 public:  // Model methods
-    /*
-     * Returns the version of the sensor model
-     *
-     * \return The version of the sensor model
-     */
-    csm::Version getVersion() const override;
-
     /**
      * Returns a string indicating the name of the sensor model.
      *

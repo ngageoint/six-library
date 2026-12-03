@@ -46,7 +46,6 @@ namespace CSM
 class SIDDSensorModel : public SIXSensorModel
 {
 public:
-    static const csm::Version VERSION;
     static const char NAME[];
 
     /**
@@ -73,13 +72,6 @@ public:
                                    bool rigorousProjectionModel);
 
 public: // Model methods
-    /*
-     * Returns the version of the sensor model
-     *
-     * \return The version of the sensor model
-     */
-    csm::Version getVersion() const override;
-
     /**
      * Returns a string indicating the name of the sensor model.
      *

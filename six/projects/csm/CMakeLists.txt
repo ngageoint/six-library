@@ -12,20 +12,16 @@ add_subdirectory(external)
 set(MODULE_NAME csm-plugin)
 
 # construct final plugin filename
-file(READ "source/SICDSensorModel.cpp" version_source)
-string(REGEX MATCH "SICDSensorModel::VERSION\\(([0-9]), ([0-9]), ([0-9])\\)" _ ${version_source})
-set(PLUGIN_VERSION "${CMAKE_MATCH_1}${CMAKE_MATCH_2}${CMAKE_MATCH_3}")
+file(READ "../../modules/c++/six/include/six/Version.h" version_source)
+string(REGEX MATCH "#define SIX_VERSION_MAJOR[ \t]+([0-9]+)" _ ${version_source})
+set(PLUGIN_VERSION "${CMAKE_MATCH_1}")
+string(REGEX MATCH "#define SIX_VERSION_MINOR[ \t]+([0-9]+)" _ ${version_source})
+set(PLUGIN_VERSION "${PLUGIN_VERSION}${CMAKE_MATCH_1}")
+string(REGEX MATCH "#define SIX_VERSION_PATCH[ \t]+([0-9]+)" _ ${version_source})
+set(PLUGIN_VERSION "${PLUGIN_VERSION}${CMAKE_MATCH_1}")
 
 if ("${PLUGIN_VERSION}" STREQUAL "")
     message(FATAL_ERROR "Could not extract CSM plugin version string from source code.")
-endif()
-
-file(READ "source/SIDDSensorModel.cpp" version_source)
-string(REGEX MATCH "SIDDSensorModel::VERSION\\(([0-9]), ([0-9]), ([0-9])\\)" _ ${version_source})
-set(PLUGIN_VERSION2 "${CMAKE_MATCH_1}${CMAKE_MATCH_2}${CMAKE_MATCH_3}")
-
-if (NOT "${PLUGIN_VERSION}" STREQUAL "${PLUGIN_VERSION2}")
-    message(FATAL_ERROR "CSM plugin SICD and SIDD sensor model version numbers should match.")
 endif()
 
 message("Extracted CSM plugin version string ${PLUGIN_VERSION} from source")

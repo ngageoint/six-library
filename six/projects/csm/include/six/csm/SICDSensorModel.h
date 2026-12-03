@@ -73,13 +73,6 @@ public:
     bool containsComplexDES(const csm::Nitf21Isd& isd);
 
 public: // Model methods
-    /*
-     * Returns the version of the sensor model
-     *
-     * \return The version of the sensor model
-     */
-    csm::Version getVersion() const override;
-
     /**
      * Returns a string indicating the name of the sensor model.
      *

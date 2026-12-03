@@ -30,6 +30,7 @@
 #include <six/NITFReadControl.h>
 #include <six/csm/SIXSensorModel.h>
 #include <six/ErrorStatistics.h>
+#include <six/Version.h>
 
 #undef min
 #undef max
@@ -181,6 +182,11 @@ const char SIXSensorModel::FAMILY[] = CSM_GEOMETRIC_MODEL_FAMILY CSM_RASTER_FAMI
 
 SIXSensorModel::SIXSensorModel()
 {
+}
+
+csm::Version SIXSensorModel::getVersion() const
+{
+    return csm::Version(SIX_VERSION_MAJOR, SIX_VERSION_MINOR, SIX_VERSION_PATCH);
 }
 
 std::string SIXSensorModel::getModelState() const

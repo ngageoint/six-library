@@ -40,7 +40,7 @@ namespace CSM
 {
 const char SIXPlugin::PLUGIN_NAME[] = "SIX";
 const char SIXPlugin::MANUFACTURER[] = "CACI";
-const char SIXPlugin::RELEASE_DATE[] = "20261201";
+const char SIXPlugin::RELEASE_DATE[] = SIX_RELEASE_DATE;
 const size_t SIXPlugin::SICD_MODEL_INDEX;
 const size_t SIXPlugin::SIDD_MODEL_INDEX;
 const size_t SIXPlugin::SIDD_POLY_MODEL_INDEX;
@@ -108,17 +108,18 @@ std::string SIXPlugin::getModelFamily(size_t modelIndex) const
 
 csm::Version SIXPlugin::getModelVersion(const std::string& modelName) const
 {
+    csm::Version version(SIX_VERSION_MAJOR, SIX_VERSION_MINOR, SIX_VERSION_PATCH);
     if (modelName == SICDSensorModel::NAME)
     {
-        return SICDSensorModel::VERSION;
+        return version;
     }
     else if (modelName == SIDDSensorModel::NAME)
     {
-        return SIDDSensorModel::VERSION;
+        return version;
     }
     else if (modelName == SIDDPolySensorModel::NAME)
     {
-        return SIDDPolySensorModel::VERSION;
+        return version;
     }
     else
     {

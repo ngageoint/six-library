@@ -40,7 +40,6 @@ namespace six
 {
 namespace CSM
 {
-const csm::Version SICDSensorModel::VERSION(1, 3, 0);
 const char SICDSensorModel::NAME[] = "SICD_SENSOR_MODEL";
 
 SICDSensorModel::SICDSensorModel(const csm::Isd& isd,
@@ -265,11 +264,6 @@ bool SICDSensorModel::containsComplexDES(const csm::Nitf21Isd& isd)
     }
 
     return false;
-}
-
-csm::Version SICDSensorModel::getVersion() const
-{
-    return VERSION;
 }
 
 std::string SICDSensorModel::getModelName() const

@@ -393,7 +393,7 @@ TEST_CASE(testPluginParams)
 
     TEST_ASSERT_EQ(plugin.getPluginName(), "SIX");
     TEST_ASSERT_EQ(plugin.getManufacturer(), "CACI");
-    TEST_ASSERT_EQ(plugin.getReleaseDate(), "20261201");
+    TEST_ASSERT_EQ(plugin.getReleaseDate(), "20261210");
     TEST_ASSERT_EQ(plugin.getNumModels(), 3);
 
     TEST_ASSERT_EQ(plugin.getModelName(0), "SICD_SENSOR_MODEL");
