@@ -137,3 +137,23 @@ jobs:
     - name: test
       continue-on-error: true
       run: ctest --output-on-failure --test-dir target/six
+
+  build-sanitizers:
+    strategy:
+      matrix:
+        sanitizer: [thread, address]
+    name: ubuntu-24.04-${{ matrix.sanitizer }}-sanitizer
+    runs-on: ubuntu-24.04
+    steps:
+    - name: Skip Duplicate Actions
+      uses: fkirc/skip-duplicate-actions@v5.3.1
+    - uses: actions/checkout@v4 # https://github.com/marketplace/actions/checkout
+    - name: configure
+      run: cmake -B target -DCMAKE_BUILD_TYPE=Debug
+            -DCMAKE_CXX_FLAGS="-fsanitize=${{ matrix.sanitizer }}" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=${{ matrix.sanitizer }}"
+    - name: build
+      run: cmake --build target -j 8
+    - name: test
+      continue-on-error: true
+      run: ctest --test-dir target --output-on-failure
