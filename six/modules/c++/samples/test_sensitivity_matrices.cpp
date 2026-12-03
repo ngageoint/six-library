@@ -49,15 +49,12 @@ int main(int argc, char** argv)
         if (argc != 4 && argc != 5)
         {
             std::cerr << "Usage: " << progname
-                      << " <SICD/SIDD pathname> <row pixel> <col pixel>"
-                         " [height (m)]\n\n";
+                      << " <SICD/SIDD pathname> <row pixel> <col pixel>\n\n";
             return 1;
         }
         const std::string sixPathname(argv[1]);
         const types::RowCol<double> pixelLoc(str::toType<double>(argv[2]),
                                              str::toType<double>(argv[3]));
-//        const bool haveHeight(argc == 5);
-//        const double height(haveHeight ? str::toType<double>(argv[4]) : 0.0);
 
         // First, try to read in the file as a SICD, then try read as SIDD
         six::XMLControlRegistry* xmlRegistry = new six::XMLControlRegistry;

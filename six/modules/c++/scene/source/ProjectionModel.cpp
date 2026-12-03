@@ -3104,8 +3104,6 @@ void RangeAzimProjectionModel::computeContour(
     Vector3 rxPosCOA,rxVelCOA;
     double tCOA, txCOA, rxCOA;
 
- //   double tCOA = mTimeCOAPoly(imageGridPoint.row, imageGridPoint.col);
-
     // (1) For a tgt with imp restp centered at image grid location, compute COA time and
     // coa positions and velocities. Section 2.5 (Vol 3. pg 30)
     computeAPCPosVel(imageGridPoint,

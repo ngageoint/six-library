@@ -30,6 +30,8 @@
 #include "TestCase.h"
 
 
+constexpr bool debugPrint = false;
+
 namespace fs = std::filesystem;
 
 std::unique_ptr<six::sicd::ComplexData> getComplexData(const std::string& sicdName)
@@ -144,6 +146,16 @@ void compareResultsSingle(const std::string& testName, bool useApo, scene::Proje
     }
     auto c_ilpt_rgaz_uniform = proj->uniformModeledError(pt) + proj->uniformUnmodeledError(pt);
 
+    if (debugPrint)
+    {
+        std::cout << testName << std::endl;
+        std::cout << "[0,0]: " << c_ilpt_rgaz_uniform(0, 0) << " " << c_ilpt_rgaz(0, 0) << " " << c_ilpt_rgaz_uniform(0, 0) - c_ilpt_rgaz(0, 0) << std::endl;
+        std::cout << "[0,1]: " << c_ilpt_rgaz_uniform(0, 1) << " " << c_ilpt_rgaz(0, 1) << " " << c_ilpt_rgaz_uniform(0, 1) - c_ilpt_rgaz(0, 1) << std::endl;
+        std::cout << "[1,0]: " << c_ilpt_rgaz_uniform(1, 0) << " " << c_ilpt_rgaz(1, 0) << " " << c_ilpt_rgaz_uniform(1, 0) - c_ilpt_rgaz(1, 0) << std::endl;
+        std::cout << "[1,1]: " << c_ilpt_rgaz_uniform(1, 1) << " " << c_ilpt_rgaz(1, 1) << " " << c_ilpt_rgaz_uniform(1, 1) - c_ilpt_rgaz(1, 1) << std::endl;
+        std::cout << std::endl;
+    }
+
     for (size_t i1 = 0; i1 < 2; i1++)
     {
         for (size_t i2 = 0; i2 < 2; i2++)
@@ -152,14 +164,6 @@ void compareResultsSingle(const std::string& testName, bool useApo, scene::Proje
             TEST_ASSERT_ALMOST_EQ_EPS(c_ilpt_rgaz_uniform(i1, i2), c_ilpt_rgaz(i1, i2), tol);
         }
     }
-
-    /*(void)tol;
-    std::cout << testName << std::endl;
-    std::cout << "[0,0]: " << c_ilpt_rgaz_uniform(0, 0) << " " << c_ilpt_rgaz(0, 0) << " " << c_ilpt_rgaz_uniform(0, 0) - c_ilpt_rgaz(0, 0) << std::endl;
-    std::cout << "[0,1]: " << c_ilpt_rgaz_uniform(0, 1) << " " << c_ilpt_rgaz(0, 1) << " " << c_ilpt_rgaz_uniform(0, 1) - c_ilpt_rgaz(0, 1) << std::endl;
-    std::cout << "[1,0]: " << c_ilpt_rgaz_uniform(1, 0) << " " << c_ilpt_rgaz(1, 0) << " " << c_ilpt_rgaz_uniform(1, 0) - c_ilpt_rgaz(1, 0) << std::endl;
-    std::cout << "[1,1]: " << c_ilpt_rgaz_uniform(1, 1) << " " << c_ilpt_rgaz(1, 1) << " " << c_ilpt_rgaz_uniform(1, 1) - c_ilpt_rgaz(1, 1) << std::endl;
-    std::cout << std::endl;*/
 }
 
 void compareResults(const std::string& testName, bool useApo, scene::ProjectionModel* proj, const scene::Vector3& refPt, const double absTol, double relTol)

@@ -60,8 +60,6 @@ void showInfo(scene::SceneGeometry& sg)
     std::cout << "ecfXs: " << sg.getSlantPlaneX() << std::endl;
     std::cout << "ecfYs: " << sg.getSlantPlaneY() << std::endl;
     std::cout << "ecfZs: " << sg.getSlantPlaneZ() << std::endl;
-    //std::cout << "ecfYs: " << ecfYs << std::endl;
-    //std::cout << "ecfZs: " << ecfZs << std::endl;
 
     scene::Vector3 ecfZg = sg.getGroundPlaneNormal();
     std::cout << "ecfZg: " << ecfZg << std::endl;
@@ -98,7 +96,6 @@ int main(int argc, char** argv)
             const six::sicd::ComplexData* data =
                     reinterpret_cast<six::sicd::ComplexData*>(
                             container->getData(0));
-            //data->scpcoa.
             geom.reset(six::sicd::Utilities::getSceneGeometry(data));
         }
         else if (container->getDataType() == six::DataType::DERIVED)

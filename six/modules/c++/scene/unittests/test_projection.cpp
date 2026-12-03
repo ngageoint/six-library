@@ -315,14 +315,14 @@ TEST_CASE(testMonostaticPartials)
     auto spsm = proj->computeSlantPlaneSensitivityMatrices(scp);
     auto ilsm = proj->computeImageLocationSensitivityMatrices(scp);
 
-    //auto projMono = dynamic_cast<scene::monostatic::ProjectionModel*>(proj.get());
-    //auto pvsm = projMono->computePVTSensitivityMatrices(scp);
+    auto projMono = dynamic_cast<scene::monostatic::ProjectionModel*>(proj.get());
+    auto pvsm = projMono->computePVTSensitivityMatrices(scp);
 
     auto s2ip = proj->sceneToImagePartials(scp);
     auto i2sp = proj->imageToScenePartials({0., 0.}, 0.);
     auto sl2ip = proj->slantToImagePartials({0., 0.});
     auto i2shp = proj->imageToSceneHeightPartial({0., 0.}, 0.);
-    //auto s2isp = projMono->sceneToImageSensorPartials(scp);
+    auto s2isp = projMono->sceneToImageSensorPartials(scp);
 
     constexpr double absTol = 0.001;
     constexpr double relTol = 0.001;
@@ -332,16 +332,16 @@ TEST_CASE(testMonostaticPartials)
     const math::linear::MatrixMxN<3,2> i2sp_expected = spsm.m_PT_GPXY * spsm.m_GPXY_SPXY * ilsm.m_SPXY_IL;
     const math::linear::MatrixMxN<2,2> sp2ip_expected = ilsm.m_SPXY_IL * ilsm.m_IL_SPXY;
     const math::linear::MatrixMxN<3,1> i2shp_expected = spsm.m_PT_HAE;
-    //math::linear::MatrixMxN<2,7> s2isp_expected;
-    //s2isp_expected.addInPlace(ilsm.m_SPXY_IL * ilsm.m_IL_RRdot * pvsm.m_RRdot_delta_ARP, 0, 0);
-    //s2isp_expected.addInPlace(ilsm.m_SPXY_IL * ilsm.m_IL_RRdot * pvsm.m_RRdot_delta_VARP, 0, 3);
-    //s2isp_expected.addInPlace(ilsm.m_SPXY_IL * ilsm.m_IL_RRdot * math::linear::MatrixMxN<2,1>({1., 0.}), 0, 6);
+    math::linear::MatrixMxN<2,7> s2isp_expected;
+    s2isp_expected.addInPlace(-ilsm.m_IL_RRdot * pvsm.m_RRdot_delta_ARP, 0, 0);
+    s2isp_expected.addInPlace(-ilsm.m_IL_RRdot * pvsm.m_RRdot_delta_VARP, 0, 3);
+    s2isp_expected.addInPlace(-ilsm.m_IL_RRdot * math::linear::MatrixMxN<2,1>({1., 0.}), 0, 6);
 
     TEST_ASSERT_EQ_MATRIX(s2ip, s2ip_expected, absTol, relTol);
     TEST_ASSERT_EQ_MATRIX(i2sp, i2sp_expected, absTol, relTol);
     TEST_ASSERT_EQ_MATRIX(sl2ip, sp2ip_expected, absTol, relTol);
     TEST_ASSERT_EQ_MATRIX(i2shp, i2shp_expected, absTol, relTol);
-    //TEST_ASSERT_EQ_MATRIX(s2isp, s2isp_expected, absTol, relTol);
+    TEST_ASSERT_EQ_MATRIX(s2isp, s2isp_expected, absTol, relTol);
 }
 
 TEST_CASE(testBistaticPartials)
@@ -352,14 +352,14 @@ TEST_CASE(testBistaticPartials)
     auto spsm = proj->computeSlantPlaneSensitivityMatrices(scp);
     auto ilsm = proj->computeImageLocationSensitivityMatrices(scp);
 
-    //auto projBistat = dynamic_cast<scene::bistatic::ProjectionModel*>(proj.get());
-    //auto pvsm = projBistat->computePVTSensitivityMatrices(scp);
+    auto projBistat = dynamic_cast<scene::bistatic::ProjectionModel*>(proj.get());
+    auto pvsm = projBistat->computePVTSensitivityMatrices(scp);
 
     auto s2ip = proj->sceneToImagePartials(scp);
     auto i2sp = proj->imageToScenePartials({0., 0.}, 0.);
     //auto sl2ip = proj->slantToImagePartials({0., 0.}); // not implemented
     auto i2shp = proj->imageToSceneHeightPartial({0., 0.}, 0.);
-    //auto s2isp = projBistat->sceneToImageSensorPartials(scp); // not implemented
+    auto s2isp = projBistat->sceneToImageSensorPartials(scp); // not implemented
 
     constexpr double absTol = 0.002;
     constexpr double relTol = 0.002;
@@ -368,19 +368,19 @@ TEST_CASE(testBistaticPartials)
     const math::linear::MatrixMxN<3,2> i2sp_expected = spsm.m_PT_GPXY * spsm.m_GPXY_SPXY * ilsm.m_SPXY_IL;
     //const math::linear::MatrixMxN<2,2> sp2ip_expected = ilsm.m_SPXY_IL * ilsm.m_IL_SPXY;
     const math::linear::MatrixMxN<3,1> i2shp_expected = spsm.m_PT_HAE;
-    /*math::linear::MatrixMxN<2,7> s2isp_expected;
-    s2isp_expected.addInPlace(ilsm.m_SPXY_IL * ilsm.m_IL_RRdot * pvsm.m_RRdot_delta_Xmt, 0, 0);
-    s2isp_expected.addInPlace(ilsm.m_SPXY_IL * ilsm.m_IL_RRdot * pvsm.m_RRdot_delta_VXmt, 0, 3);
-    s2isp_expected.addInPlace(ilsm.m_SPXY_IL * ilsm.m_IL_RRdot * pvsm.m_RRdot_XTF, 0, 6);
-    s2isp_expected.addInPlace(ilsm.m_SPXY_IL * ilsm.m_IL_RRdot * pvsm.m_RRdot_delta_Rcv, 0, 8);
-    s2isp_expected.addInPlace(ilsm.m_SPXY_IL * ilsm.m_IL_RRdot * pvsm.m_RRdot_delta_VRcv, 0, 11);
-    s2isp_expected.addInPlace(ilsm.m_SPXY_IL * ilsm.m_IL_RRdot * pvsm.m_RRdot_RTF, 0, 14);*/
+    math::linear::MatrixMxN<2,16> s2isp_expected;
+    s2isp_expected.addInPlace(-ilsm.m_IL_RRdot * pvsm.m_RRdot_delta_Xmt, 0, 0);
+    s2isp_expected.addInPlace(-ilsm.m_IL_RRdot * pvsm.m_RRdot_delta_VXmt, 0, 3);
+    s2isp_expected.addInPlace(-ilsm.m_IL_RRdot * pvsm.m_RRdot_XTF, 0, 6);
+    s2isp_expected.addInPlace(-ilsm.m_IL_RRdot * pvsm.m_RRdot_delta_Rcv, 0, 8);
+    s2isp_expected.addInPlace(-ilsm.m_IL_RRdot * pvsm.m_RRdot_delta_VRcv, 0, 11);
+    s2isp_expected.addInPlace(-ilsm.m_IL_RRdot * pvsm.m_RRdot_RTF, 0, 14);
 
     TEST_ASSERT_EQ_MATRIX(s2ip, s2ip_expected, absTol, relTol);
     TEST_ASSERT_EQ_MATRIX(i2sp, i2sp_expected, absTol, relTol);
     //TEST_ASSERT_EQ_MATRIX(sl2ip, sp2ip_expected, absTol, relTol); // not implemented
     TEST_ASSERT_EQ_MATRIX(i2shp, i2shp_expected, absTol, relTol);
-    //TEST_ASSERT_EQ_MATRIX(s2isp, s2isp_expected, absTol, relTol); // not implemented
+    TEST_ASSERT_EQ_MATRIX(s2isp, s2isp_expected, absTol, relTol);
 }
 
 
