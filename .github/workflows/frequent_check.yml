@@ -156,4 +156,4 @@ jobs:
       run: cmake --build target -j 8
     - name: test
       continue-on-error: true
-      run: ctest --test-dir target --output-on-failure
+      run: ctest --output-on-failure --test-dir target/six

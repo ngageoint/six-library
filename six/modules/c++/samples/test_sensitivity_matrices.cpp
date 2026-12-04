@@ -115,7 +115,7 @@ int main(int argc, char** argv)
         std::cout << "m_RRdot_IL: " << sensmat.m_RRdot_IL << std::endl;
         std::cout << "m_IL_RRdot_IL: " << sensmat.m_IL_RRdot << std::endl;
 
-            std::cout << "----- PVTSensitivityMatrices ------\n" << std::endl;
+        std::cout << "----- PVTSensitivityMatrices ------\n" << std::endl;
 
         auto* bistatic_proj = dynamic_cast<scene::bistatic::ProjectionModel*>(projection.get());
         if (bistatic_proj) {

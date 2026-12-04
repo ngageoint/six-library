@@ -338,8 +338,14 @@ private:
         mSchemaPaths.push_back(sicdRootSchemaDir);
         mSchemaPaths.push_back(siddRootSchemaDir);
 
-        csm::Plugin::setDataDirectory(sicdRootSchemaDir + ";" + siddRootSchemaDir);
-
+        // When sensor model unit testing is run from the, the SICD and SIDD
+        // schemas are not stored in the same directory.  For this case, the
+        // six-library CSM plugin can handle multiple paths separated by a
+        // delimiter.  This is not standard CSM plugin behavior and should not
+        // be used outside unit testing of this plugin.
+        csm::Plugin::setDataDirectory(sicdRootSchemaDir +
+                                      sys::Path::separator() +
+                                      siddRootSchemaDir);
 
         // Make sure we found it
         csm::PluginList pluginList = csm::Plugin::getList();

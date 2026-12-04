@@ -1411,7 +1411,15 @@ void SIXSensorModel::setSchemaDir(const std::string& dataDir)
     }
     else
     {
-        std::vector<std::string> dataDirs = str::split(dataDir, ";");
+        // Sensor model unit testing inside six-library may be run from the
+        // build tree and not the install tree.  When running from the build
+        // tree, it uses the schemas from the source tree.  In the source tree,
+        // the SICD and SIDD schemas are not stored in the same directory.  The
+        // CSM plugin interface only allows one data directory to be specified,
+        // and it is usually shared among all plugins.  For unit testing, our
+        // plugin will be the only one loaded so we can redefine it to allow
+        // multiple paths with a delimiter.
+        std::vector<std::string> dataDirs = str::split(dataDir, sys::Path::separator());
 
         std::vector<std::string> result;
         for (std::string& thisDataDir : dataDirs)

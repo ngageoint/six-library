@@ -50,7 +50,7 @@ void consumePrefix(std::string& string, const std::string& prefix)
         ostr << "' but found '" << string.substr(0, prefix.length()) << "'.";
         throw csm::Error(csm::Error::INVALID_SENSOR_MODEL_STATE,
                          ostr.str(),
-                         "SICDSensorModel::replaceModelStateImpl");
+                         "SIXSensorModelState::initializeFromString");
     }
     string = string.substr(prefix.length());
 }
@@ -102,13 +102,23 @@ std::string SIXSensorModelState::initializeFromString(
         {
             remainder = remainder.substr(VER_TAG.length());
             size_t consumed = 0;
-            // TODO: catch std::invalid_argument?
-            mStateVersion = std::stoul(remainder, &consumed);
+            try
+            {
+                mStateVersion = std::stoul(remainder, &consumed);
+            }
+            catch (std::invalid_argument& e)
+            {
+                throw csm::Error(csm::Error::INVALID_SENSOR_MODEL_STATE,
+                                 "Cannot convert integer in state string: " + std::string(e.what()),
+                                 "SIXSensorModelState::initializeFromString");
+            }
+
             if (mStateVersion > CURRENT_VERSION)
             {
-                throw except::Exception(
-                    "Cannot handle state string produced from a newer version "
-                    "of the CSM model");
+                throw csm::Error(csm::Error::INVALID_SENSOR_MODEL_STATE,
+                                 "Cannot handle state string produced from a newer version "
+                                 "of the CSM model",
+                                 "SIXSensorModelState::initializeFromString");
             }
             remainder = remainder.substr(consumed);
             consumePrefix(remainder, " ");
@@ -149,10 +159,12 @@ std::string SIXSensorModelState::initializeFromString(
                     break;
                 }
                 else
+                {
                     throw csm::Error(csm::Error::INVALID_SENSOR_MODEL_STATE,
                                      "Invalid sensor model state: unrecognized "
                                      "parameter tag",
-                                     "SICDSensorModel::replaceModelStateImpl");
+                                     "SIXSensorModelState::initializeFromString");
+                }
 
                 size_t consumed = 0;
                 // TODO: catch std::invalid_argument?
@@ -189,8 +201,17 @@ std::string SIXSensorModelState::initializeFromString(
                     break;
 
                 size_t consumed = 0;
-                // TODO: catch std::invalid_argument?
-                terms.push_back(std::stod(remainder, &consumed));
+                try
+                {
+                    terms.push_back(std::stod(remainder, &consumed));
+                }
+                catch (std::invalid_argument& e)
+                {
+                    throw csm::Error(csm::Error::INVALID_SENSOR_MODEL_STATE,
+                                     "Cannot convert integer in state string: " + std::string(e.what()),
+                                     "SIXSensorModelState::initializeFromString");
+                }
+
                 remainder = remainder.substr(consumed);
                 consumePrefix(remainder, ",");
             }
@@ -199,7 +220,7 @@ std::string SIXSensorModelState::initializeFromString(
             if (terms.size() != dim * dim)
                 throw csm::Error(csm::Error::INVALID_SENSOR_MODEL_STATE,
                                 "Invalid sensor model state: invalid cov count",
-                                "SICDSensorModel::replaceModelStateImpl");
+                                "SIXSensorModelState::initializeFromString");
 
             mParameterCovariance.scale(0);
             size_t idx = 0;
@@ -220,7 +241,7 @@ std::string SIXSensorModelState::initializeFromString(
         {
             throw csm::Error(csm::Error::INVALID_SENSOR_MODEL_STATE,
                              "Invalid sensor model state: unrecognized text",
-                             "SICDSensorModel::replaceModelStateImpl");
+                             "SIXSensorModelState::initializeFromString");
         }
     }
 }
