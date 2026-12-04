@@ -992,12 +992,12 @@ XMLElem CPHDXMLParser::toXML(const MatchInformation& matchInfo, XMLElem parent)
 /*
  * FROM XML
  */
-Metadata CPHDXMLParser::fromXML(const xml::lite::Document& doc, Version version)
+std::unique_ptr<Metadata> CPHDXMLParser::fromXML(const xml::lite::Document* doc)
 {
-    Metadata retval(version);
-    auto cphd = &retval;
+    const auto version = CPHDXMLControl::uriToVersion(xml::lite::Uri(getDefaultURI()));
+    std::unique_ptr<Metadata> cphd = std::make_unique<Metadata>(version);
 
-    const auto root = doc.getRootElement();
+    const auto root = doc->getRootElement();
 
     XMLElem collectionIDXML   = getFirstAndOnly(root, "CollectionID");
     XMLElem globalXML         = getFirstAndOnly(root, "Global");
@@ -1063,13 +1063,7 @@ Metadata CPHDXMLParser::fromXML(const xml::lite::Document& doc, Version version)
         fromXML(matchInfoXML, *(cphd->matchInfo));
     }
 
-    return retval;
-}
-std::unique_ptr<Metadata> CPHDXMLParser::fromXML(const xml::lite::Document* doc)
-{
-    const auto version = CPHDXMLControl::uriToVersion(xml::lite::Uri(getDefaultURI()));
-    auto result = fromXML(*doc, version);
-    return std::make_unique<Metadata>(std::move(result));
+    return cphd;
 }
 
 void CPHDXMLParser::fromXML(const xml::lite::Element* collectionIDXML, CollectionInformation& collectionID)

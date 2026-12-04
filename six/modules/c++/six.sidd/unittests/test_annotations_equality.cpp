@@ -1,24 +1,24 @@
 /* =========================================================================
-* This file is part of six.sidd-c++
-* =========================================================================
-*
-* (C) Copyright 2004 - 2016, MDA Information Systems LLC
-*
-* six-c++ is free software; you can redistribute it and/or modify
-* it under the terms of the GNU Lesser General Public License as published by
-* the Free Software Foundation; either version 3 of the License, or
-* (at your option) any later version.
-*
-* This program is distributed in the hope that it will be useful,
-* but WITHOUT ANY WARRANTY; without even the implied warranty of
-* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-* GNU Lesser General Public License for more details.
-*
-* You should have received a copy of the GNU Lesser General Public
-* License along with this program; If not,
-* see <http://www.gnu.org/licenses/>.
-*
-*/
+ * This file is part of six.sidd-c++
+ * =========================================================================
+ *
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
+ *
+ * six-c++ is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this program; If not,
+ * see <http://www.gnu.org/licenses/>.
+ *
+ */
 
 #include <iostream>
 
@@ -28,14 +28,14 @@
 
 TEST_CASE(SFAPoint)
 {
-    six::sidd::SFATyped* pointTyped = new six::sidd::SFAPoint(1, 2, 3, 4);
-    six::sidd::SFATyped* secondPointTyped = new six::sidd::SFAPoint(1, 2, 3, 4);
+    std::unique_ptr<six::sidd::SFATyped> pointTyped(new six::sidd::SFAPoint(1, 2, 3, 4));
+    std::unique_ptr<six::sidd::SFATyped> secondPointTyped(new six::sidd::SFAPoint(1, 2, 3, 4));
 
     six::sidd::SFAPoint rawPointOne(1, 2, 3, 4);
     six::sidd::SFAPoint rawPointTwo(1, 2, 3, 4);
 
-    six::sidd::SFAPoint* pointPointerOne = new six::sidd::SFAPoint(1, 2, 3, 4);
-    six::sidd::SFAPoint* pointPointerTwo = new six::sidd::SFAPoint(1, 2, 3, 4);
+    std::unique_ptr<six::sidd::SFAPoint> pointPointerOne(new six::sidd::SFAPoint(1, 2, 3, 4));
+    std::unique_ptr<six::sidd::SFAPoint> pointPointerTwo(new six::sidd::SFAPoint(1, 2, 3, 4));
 
     TEST_ASSERT(*pointTyped == *secondPointTyped);
     TEST_ASSERT(rawPointOne == rawPointTwo);
@@ -101,7 +101,7 @@ TEST_CASE(SFALine)
     TEST_ASSERT(lineOne != stringOne);
 
     // Make sure pointers to different types aren't equal
-    six::sidd::SFALineString* stringTwo = new six::sidd::SFALineString();
+    std::unique_ptr<six::sidd::SFALineString> stringTwo(new six::sidd::SFALineString());
     stringTwo->vertices.resize(2);
     stringTwo->vertices[0].reset(new six::sidd::SFAPoint(1, 2, 3, 4));
     stringTwo->vertices[1].reset(new six::sidd::SFAPoint(2, 4, 6, 8));

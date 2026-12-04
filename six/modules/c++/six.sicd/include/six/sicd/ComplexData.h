@@ -69,9 +69,6 @@ namespace sicd
  *  so for SIDD products, source SICDs should be added to the appropriate
  *  places in the SIDD Container object.
  *
- *  The best way to initialize a ComplexData object is using the
- *  ComplexDataBuilder, although it can be initialized directly.
- *
  *
  */
 struct SIX_SICD_API ComplexData: public Data
@@ -413,7 +410,7 @@ struct SIX_SICD_API ComplexImage final
     const ComplexData& data;
     std::span<const six::zfloat> image;
     ComplexImage(const ComplexData& d, std::span<const six::zfloat> i) : data(d), image(i) {}
-    ComplexImage(const ComplexImageResult& r) 
+    ComplexImage(const ComplexImageResult& r)
         : ComplexImage(*(r.pComplexData), std::span<const six::zfloat>(r.widebandData.data(), r.widebandData.size())) {}
     ComplexImage(const ComplexImage&) = delete;
     ComplexImage& operator=(const ComplexImage&) = delete;

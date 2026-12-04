@@ -2,7 +2,7 @@
  * This file is part of cphd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2019, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * cphd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -44,8 +44,8 @@ cphd::CPHDReader::CPHDReader(const std::string& fromFile,
 {
 }
 
-static cphd::Metadata fromXML(io::SeekableInputStream& inStream,
-    const std::vector<std::string>& schemaPaths_,
+static std::unique_ptr<cphd::Metadata> fromXML(io::SeekableInputStream& inStream,
+    const std::vector<std::string>& schemaPaths,
     std::shared_ptr<logging::Logger> logger,
     const cphd::FileHeader& mFileHeader)
 {
@@ -61,9 +61,9 @@ static cphd::Metadata fromXML(io::SeekableInputStream& inStream,
         logger = std::make_shared<logging::NullLogger>();
     }
 
-    const auto schemaPaths = sys::convertPaths(schemaPaths_);
-    return cphd::CPHDXMLControl(logger.get()).fromXML(xmlParser.getDocument(), schemaPaths);
+    return cphd::CPHDXMLControl(logger.get()).fromXML(&xmlParser.getDocument(), schemaPaths);
 }
+
 cphd::CPHDReader::CPHDReader(std::shared_ptr<io::SeekableInputStream> inStream,
                        size_t numThreads,
                        const std::vector<std::string>& schemaPaths_,
@@ -71,16 +71,16 @@ cphd::CPHDReader::CPHDReader(std::shared_ptr<io::SeekableInputStream> inStream,
     : mFileHeader(cphd::FileHeader::read(*inStream)),
     mMetadata(fromXML(*inStream, schemaPaths_, logger, mFileHeader))
 {
-    mSupportBlock = std::make_unique<SupportBlock>(inStream, 
-                                                   mMetadata.supportArray,
-                                                   mMetadata.data, 
+    mSupportBlock = std::make_unique<SupportBlock>(inStream,
+                                                   mMetadata->supportArray,
+                                                   mMetadata->data,
                                                    mFileHeader);
 
     // Load the PVPBlock into memory
-    mPVPBlock = PVPBlock(mMetadata);
+    mPVPBlock = PVPBlock(*mMetadata);
     mPVPBlock.load(*inStream, mFileHeader, numThreads);
 
     // Setup for wideband reading
-    mWideband = std::make_unique<Wideband>(inStream, mMetadata,
+    mWideband = std::make_unique<Wideband>(inStream, *mMetadata,
         mFileHeader.getSignalBlockByteOffset(), mFileHeader.getSignalBlockSize());
 }

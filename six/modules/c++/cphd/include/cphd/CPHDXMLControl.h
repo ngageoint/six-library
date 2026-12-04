@@ -2,7 +2,7 @@
  * This file is part of cphd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2019, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * cphd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -125,8 +125,8 @@ public:
             const std::string& xmlString,
             const std::vector<std::string>& schemaPaths = std::vector<std::string>());
     virtual std::unique_ptr<Metadata> fromXML(
-        const std::u8string& xmlString,
-        const std::vector<std::filesystem::path>& schemaPaths = std::vector<std::filesystem::path>());
+            const std::u8string& xmlString,
+            const std::vector<std::string>& schemaPaths = std::vector<std::string>());
 
     /*!
      *  \func fromXML
@@ -141,8 +141,6 @@ public:
     virtual std::unique_ptr<Metadata> fromXML(
             const xml::lite::Document* doc,
             const std::vector<std::string>& schemaPaths = std::vector<std::string>());
-    virtual Metadata fromXML(const xml::lite::Document& doc,
-        const std::vector<std::filesystem::path>& schemaPaths = std::vector<std::filesystem::path>());
 
     //! \return Suported version to uri mapping
     static std::map<Version, xml::lite::Uri> getVersionUriMap();

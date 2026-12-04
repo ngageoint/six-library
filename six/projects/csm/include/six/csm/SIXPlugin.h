@@ -2,7 +2,7 @@
  * This file is part of the CSM SICD Plugin
  * =========================================================================
  *
- * (C) Copyright 2004 - 2025, Arka Group, L.P.
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * The CSM SICD Plugin is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -66,35 +66,35 @@ public:
      *
      * \return The name of the plugin
      */
-    virtual std::string getPluginName() const;
+    std::string getPluginName() const override;
 
     /**
      * Get manufacturer name.
      *
      * \return The name of the plugin manufacturer
      */
-    virtual std::string getManufacturer() const;
+    std::string getManufacturer() const override;
 
     /**
      * Get release date.
      *
      * \return releaseDate The release date of the plugin
      */
-    virtual std::string getReleaseDate() const;
+    std::string getReleaseDate() const override;
 
     /**
      * Get CSM version
      *
      * \return CSM API version that the plugin conforms to
      */
-    virtual csm::Version getCsmVersion() const;
+    csm::Version getCsmVersion() const override;
 
     /**
      * Get number of sensor models.
      *
      * \return The number of sensor models supported by the plugin (1)
      */
-    virtual size_t getNumModels() const;
+    size_t getNumModels() const override;
 
     /**
      * Get the name of the sensor model referenced by the supplied index.
@@ -103,7 +103,7 @@ public:
      *
      * \return The sensor model name
      */
-    virtual std::string getModelName(size_t modelIndex) const;
+    std::string getModelName(size_t modelIndex) const override;
 
     /**
      * Get the family of the sensor model referenced by the supplied index.
@@ -112,7 +112,7 @@ public:
      *
      * \return The sensor model family
      */
-    virtual std::string getModelFamily(size_t modelIndex) const;
+    std::string getModelFamily(size_t modelIndex) const override;
 
     /**
      * Get the version of the sensor model identified by the supplied name.
@@ -121,7 +121,7 @@ public:
      *
      * \return The sensor model version
      */
-    virtual csm::Version getModelVersion(const std::string& modelName) const;
+    csm::Version getModelVersion(const std::string& modelName) const override;
 
     /**
      * Determine whether the sensor model identified by the supplied name can
@@ -134,10 +134,10 @@ public:
      * \return True if the sensor model can be constructed from the given
      * parameters, otherwise false.
      */
-    virtual bool canModelBeConstructedFromState(
+    bool canModelBeConstructedFromState(
        const std::string& modelName,
        const std::string& modelState,
-       csm::WarningList* warnings) const;
+       csm::WarningList* warnings) const override;
 
     /**
      * Determine whether the sensor model identified by the supplied name can
@@ -150,10 +150,10 @@ public:
      * \return True if the sensor model can be constructed from the given
      * parameters, otherwise false.
      */
-    virtual bool canModelBeConstructedFromISD(
+    bool canModelBeConstructedFromISD(
        const csm::Isd& imageSupportData,
        const std::string& modelName,
-       csm::WarningList* warnings) const;
+       csm::WarningList* warnings) const override;
 
     /**
      * Construct the sensor model from the given state string.
@@ -163,9 +163,9 @@ public:
      *
      * \return The sensor model object
      */
-    virtual SIX_CSM_EXPORT_API csm::Model* constructModelFromState(
+    SIX_CSM_EXPORT_API csm::Model* constructModelFromState(
        const std::string& modelState,
-       csm::WarningList* warnings) const;
+       csm::WarningList* warnings) const override;
 
     /**
      * Construct the sensor model from the given ISD object.
@@ -176,10 +176,10 @@ public:
      *
      * \return The sensor model object
      */
-    virtual SIX_CSM_EXPORT_API csm::Model* constructModelFromISD(
+    SIX_CSM_EXPORT_API csm::Model* constructModelFromISD(
        const csm::Isd& imageSupportData,
        const std::string& modelName,
-       csm::WarningList* warnings) const;
+       csm::WarningList* warnings) const override;
 
     /**
      * Obtain the sensor model name from the given state string.
@@ -189,9 +189,9 @@ public:
      *
      * \return The sensor model name
      */
-    virtual std::string getModelNameFromModelState(
+    std::string getModelNameFromModelState(
        const std::string& modelState,
-       csm::WarningList* warnings) const;
+       csm::WarningList* warnings) const override;
 
     /**
      * Determine whether the given ISD object can be converted into a
@@ -204,10 +204,10 @@ public:
      * \return True if the state string can be constructed from the given
      * parameters, otherwise false.
      */
-    virtual bool canISDBeConvertedToModelState(
+    bool canISDBeConvertedToModelState(
        const csm::Isd& imageSupportData,
        const std::string& modelName,
-       csm::WarningList* warnings) const;
+       csm::WarningList* warnings) const override;
 
     /**
      * Convert the given ISD object into a sensor model state string.
@@ -218,10 +218,10 @@ public:
      *
      * \return The sensor model state string
      */
-    virtual std::string convertISDToModelState(
+    std::string convertISDToModelState(
        const csm::Isd& imageSupportData,
        const std::string& modelName,
-       csm::WarningList* warnings) const;
+       csm::WarningList* warnings) const override;
 
 private:
     // This special constructor is responsible for registering this plugin by

@@ -23,7 +23,6 @@
 #include <string>
 
 #include <six/sicd/ComplexXMLParser.h>
-#include <six/sicd/ComplexDataBuilder.h>
 #include <six/Utilities.h>
 
 
@@ -46,12 +45,11 @@ ComplexXMLParser::ComplexXMLParser(const std::string& strVersion,
 {
 }
 
-ComplexData* ComplexXMLParser::fromXML(const xml::lite::Document* doc) const
+std::unique_ptr<ComplexData> ComplexXMLParser::fromXML(const xml::lite::Document& doc) const
 {
-    ComplexDataBuilder builder;
-    ComplexData *sicd = builder.steal();
+    std::unique_ptr<ComplexData> sicd = std::make_unique<ComplexData>();
 
-    const xml::lite::Element* const root = doc->getRootElement();
+    const xml::lite::Element* const root = doc.getRootElement();
 
     XMLElem collectionInfoXML  = getFirstAndOnly(root, "CollectionInfo");
     XMLElem imageCreationXML   = getOptional(root, "ImageCreation");
@@ -85,7 +83,7 @@ ComplexData* ComplexXMLParser::fromXML(const xml::lite::Document* doc) const
 
     if (imageCreationXML != nullptr)
     {
-        builder.addImageCreation();
+        sicd->imageCreation.reset(new ImageCreation());
         parseImageCreationFromXML(imageCreationXML, sicd->imageCreation.get());
     }
 
@@ -100,27 +98,27 @@ ComplexData* ComplexXMLParser::fromXML(const xml::lite::Document* doc) const
 
     if (radiometricXML != nullptr)
     {
-        builder.addRadiometric();
+        sicd->radiometric.reset(new Radiometric());
         common().parseRadiometryFromXML(radiometricXML,
                                        sicd->radiometric.get());
     }
 
     if (antennaXML != nullptr)
     {
-        builder.addAntenna();
+        sicd->antenna.reset(new Antenna());
         parseAntennaFromXML(antennaXML, sicd->antenna.get());
     }
 
     if (errorStatisticsXML != nullptr)
     {
-        builder.addErrorStatistics();
+        sicd->errorStatistics.reset(new ErrorStatistics());
         common().parseErrorStatisticsFromXML(errorStatisticsXML,
                                             sicd->errorStatistics.get());
     }
 
     if (matchInfoXML != nullptr)
     {
-        builder.addMatchInformation();
+        sicd->matchInformation.reset(new MatchInformation());
         parseMatchInformationFromXML(matchInfoXML, sicd->matchInformation.get());
     }
 
@@ -140,10 +138,6 @@ ComplexData* ComplexXMLParser::fromXML(const xml::lite::Document* doc) const
         parseRgAzCompFromXML(rgAzCompXML, sicd->rgAzComp.get());
     }
     return sicd;
-}
-std::unique_ptr<ComplexData> ComplexXMLParser::fromXML(const xml::lite::Document& doc) const
-{
-    return std::unique_ptr<ComplexData>(fromXML(&doc));
 }
 
 xml::lite::Document* ComplexXMLParser::toXML(const ComplexData* sicd) const

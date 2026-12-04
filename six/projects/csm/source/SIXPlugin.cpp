@@ -203,7 +203,12 @@ bool SIXPlugin::canModelBeConstructedFromISD(const csm::Isd& imageSupportData,
         {
             io::FileInputStream xmlStream(imageSupportData.filename());
             char buf[1024];
-            xmlStream.read(buf, 1024);
+            sys::SSize_T count = xmlStream.read(buf, 1023);
+            if (count == -1)
+            {
+                return false;
+            }
+            buf[count] = 0;
 
             // This may not be the most robust check but this is not an advertised capability
             if (modelDataType == six::DataType::COMPLEX && str::contains(buf, "<SICD"))

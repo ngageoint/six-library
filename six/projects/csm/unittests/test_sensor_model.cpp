@@ -424,7 +424,7 @@ TEST_CASE(testIID1FormatCheck)
     csm::Nitf21Isd isd = csm::Nitf21Isd();
     isd.addImage(csm::Image("IMSIDD001001", {}));
     isd.addFileDes(des);
-    plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL");
+    std::unique_ptr<csm::Model> unused(plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL"));
 
     std::vector<std::string> invalidIID1s = {
             "IM          ",
@@ -448,6 +448,7 @@ TEST_CASE(testImageIndexMapping)
 {
     TestHarness& harness = TestHarness::getInstance();
     const csm::Plugin& plugin = harness.plugin();
+    std::unique_ptr<csm::Model> model;
 
     csm::Des des1(harness.desHdr(), harness.fakeSiddXmlData("3.0.0", "iid1"));
     csm::Des des2(harness.desHdr(), harness.fakeSiddXmlData("3.0.0", "iid2"));
@@ -458,7 +459,7 @@ TEST_CASE(testImageIndexMapping)
     isd.addFileDes(des1);
 
     isd.addParam("IMAGE_INDEX", "0");
-    plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL");
+    std::unique_ptr<csm::Model> unused(plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL"));
 
     isd.clearAllParams();
     isd.addParam("IMAGE_INDEX", "1");
@@ -479,14 +480,12 @@ TEST_CASE(testImageIndexMapping)
     isd.addFileDes(des1);
     isd.addFileDes(des2);
 
-    TEST_ASSERT_EQ(plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL")
-                           ->getImageIdentifier(),
-                   "iid1");
+    model.reset(plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL"));
+    TEST_ASSERT_EQ(model->getImageIdentifier(), "iid1");
 
     isd.addParam("IMAGE_INDEX", "1");
-    TEST_ASSERT_EQ(plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL")
-                           ->getImageIdentifier(),
-                   "iid2");
+    model.reset(plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL"));
+    TEST_ASSERT_EQ(model->getImageIdentifier(), "iid2");
 
     isd.clearAllParams();
     isd.addParam("IMAGE_INDEX", "2");
@@ -504,32 +503,27 @@ TEST_CASE(testImageIndexMapping)
     isd.addFileDes(des1);
     isd.addFileDes(des2);
 
-    TEST_ASSERT_EQ(plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL")
-                           ->getImageIdentifier(),
-                   "iid1");
+    model.reset(plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL"));
+    TEST_ASSERT_EQ(model->getImageIdentifier(), "iid1");
 
     isd.addParam("IMAGE_INDEX", "1");
-    TEST_ASSERT_EQ(plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL")
-                           ->getImageIdentifier(),
-                   "iid1");
+    model.reset(plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL"));
+    TEST_ASSERT_EQ(model->getImageIdentifier(), "iid1");
 
     isd.clearAllParams();
     isd.addParam("IMAGE_INDEX", "2");
-    TEST_ASSERT_EQ(plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL")
-                           ->getImageIdentifier(),
-                   "iid2");
+    model.reset(plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL"));
+    TEST_ASSERT_EQ(model->getImageIdentifier(), "iid2");
 
     isd.clearAllParams();
     isd.addParam("IMAGE_INDEX", "3");
-    TEST_ASSERT_EQ(plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL")
-                           ->getImageIdentifier(),
-                   "iid2");
+    model.reset(plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL"));
+    TEST_ASSERT_EQ(model->getImageIdentifier(), "iid2");
 
     isd.clearAllParams();
     isd.addParam("IMAGE_INDEX", "4");
-    TEST_ASSERT_EQ(plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL")
-                           ->getImageIdentifier(),
-                   "iid2");
+    model.reset(plugin.constructModelFromISD(isd, "SIDD_SENSOR_MODEL"));
+    TEST_ASSERT_EQ(model->getImageIdentifier(), "iid2");
 
     isd.clearAllParams();
     isd.addParam("IMAGE_INDEX", "5");
@@ -975,6 +969,7 @@ MODEL_TEST_CASE(testModelState)
     TestHarness& harness = TestHarness::getInstance();
     const auto filename = harness.find(modelName, fileName);
     const csm::Plugin& plugin = harness.plugin();
+    std::unique_ptr<csm::Model> unused;
 
     csm::Isd isd = csm::Isd(filename.string());
 
@@ -1027,46 +1022,46 @@ MODEL_TEST_CASE(testModelState)
     std::string partial_state = base + parts[XML];
     TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                       partial_state));
-    plugin.constructModelFromState(partial_state);
+    unused.reset(plugin.constructModelFromState(partial_state));
 
     // Model tag + VER + ADJ_PARAMS + SICD xml
     partial_state = base + parts[ADJ_PARAMS] + " " + parts[XML];
     TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                       partial_state));
-    plugin.constructModelFromState(partial_state);
+    unused.reset(plugin.constructModelFromState(partial_state));
 
     // Model tag + VER + IID + SICD xml
     partial_state = base + parts[IID] + " " + parts[XML];
     TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                       partial_state));
-    plugin.constructModelFromState(partial_state);
+    unused.reset(plugin.constructModelFromState(partial_state));
 
     // Model tag + VER + COV + SICD xml
     partial_state = base + parts[COV] + " " + parts[XML];
     TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                       partial_state));
-    plugin.constructModelFromState(partial_state);
+    unused.reset(plugin.constructModelFromState(partial_state));
 
     // Model tag + VER + ADJ_PARAMS + IID + SICD xml
     partial_state = base + parts[ADJ_PARAMS] + " " + parts[IID] +
             " " + parts[XML];
     TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                       partial_state));
-    plugin.constructModelFromState(partial_state);
+    unused.reset(plugin.constructModelFromState(partial_state));
 
     // Model tag + VER + ADJ_PARAMS + COV + SICD xml
     partial_state = base + parts[ADJ_PARAMS] + " " + parts[COV] +
             " " + parts[XML];
     TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                       partial_state));
-    plugin.constructModelFromState(partial_state);
+    unused.reset(plugin.constructModelFromState(partial_state));
 
     // Model tag + VER + IID + COV + SICD xml
     partial_state =
             base + parts[IID] + " " + parts[COV] + " " + parts[XML];
     TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                       partial_state));
-    plugin.constructModelFromState(partial_state);
+    unused.reset(plugin.constructModelFromState(partial_state));
 
     // Test migration path from non-versioned models to VER:2 models.
     // Non-versioned models were always monostatic and used 7 parameters.
@@ -1083,7 +1078,7 @@ MODEL_TEST_CASE(testModelState)
         partial_state = parts[TAG] + " " + v1cov + " " + parts[XML];
         TEST_ASSERT(plugin.canModelBeConstructedFromState(modelName,
                                                         partial_state));
-        plugin.constructModelFromState(partial_state);
+        unused.reset(plugin.constructModelFromState(partial_state));
 
         // A modified covariance string that should not load into the new model
         const std::string v1cov_mod = "COV:99,0,0,0,0,0,0," "0,10,0,0,0,0,0,"
