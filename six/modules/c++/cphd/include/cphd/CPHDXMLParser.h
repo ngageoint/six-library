@@ -2,7 +2,7 @@
  * This file is part of cphd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2019, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * cphd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -85,7 +85,6 @@ struct CPHDXMLParser final : public six::XMLParser
      *  \return pointer to metadata object
      */
     std::unique_ptr<Metadata> fromXML(const xml::lite::Document* doc);
-    Metadata fromXML(const xml::lite::Document&, Version);
 
 private:
     typedef xml::lite::Element*  XMLElem;

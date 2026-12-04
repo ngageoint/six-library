@@ -1,7 +1,8 @@
-/* This file is part of six-c++
+/* =========================================================================
+ * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -2122,7 +2123,7 @@ void initGeoData(six::GeoDataBase& geoData)
     mem::ScopedCopyablePtr<six::GeoInfo> newGeoInfo(new six::GeoInfo());
     newGeoInfo->name = "GeoInfo";
     newGeoInfo->desc.push_back(param);
-    newGeoInfo->geometryLatLon.push_back(six::LatLon(36.5, 99.87));
+    newGeoInfo->point.push_back(six::LatLon(36.5, 99.87));
     geoData.geoInfos.push_back(newGeoInfo);
 }
 

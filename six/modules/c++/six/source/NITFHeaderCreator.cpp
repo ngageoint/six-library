@@ -2,7 +2,7 @@
  * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2018, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -486,6 +486,16 @@ void NITFHeaderCreator::addUserDefinedSubheader(
         {
             specVers = "1.3";
             specDT = "2021-11-30T00:00:00Z";
+        }
+        else if (strVersion == "1.4.0")
+        {
+            specVers = "1.4";
+            specDT = "2023-10-26T00:00:00Z";
+        }
+        else if (strVersion == "1.5")
+        {
+            specVers = "1.5";
+            specDT = "2025-06-10T00:00:00Z";
         }
     }
     else if (dataType == "SIDD")

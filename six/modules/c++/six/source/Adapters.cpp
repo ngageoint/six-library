@@ -2,7 +2,7 @@
  * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -298,13 +298,13 @@ NewMemoryWriteHandler::NewMemoryWriteHandler(const NITFSegmentInfo& info,
     std::span<const six::zint16_t> buffer, size_t firstRow, const Data& data, bool doByteSwap)
     : NewMemoryWriteHandler(info, cast(buffer), firstRow, data, doByteSwap)
 {
-    // Each pixel is stored as a pair of numbers that represent the real and imaginary 
-    // components. Each component is stored in a 16-bit signed integer in 2�s 
-    // complement format (2 bytes per component, 4 bytes per pixel). 
+    // Each pixel is stored as a pair of numbers that represent the real and imaginary
+    // components. Each component is stored in a 16-bit signed integer in 2's
+    // complement format (2 bytes per component, 4 bytes per pixel).
     if (data.getPixelType() != six::PixelType::RE16I_IM16I)
     {
         throw std::invalid_argument("pixelType is wrong.");
-    }   
+    }
     validate_buffer(buffer, info, data);
 }
 NewMemoryWriteHandler::NewMemoryWriteHandler(const NITFSegmentInfo& info,

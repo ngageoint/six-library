@@ -2,7 +2,7 @@
  * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -272,7 +272,7 @@ int main(int argc, char** argv)
         std::unique_ptr<six::ReadControl> reader;
         std::string extension = fs::path(inputFile).extension().string();
         str::lower(extension);
-        if (extension == ".nitf" || extension == ".ntf")
+        if (extension == ".nitf" || extension == ".ntf" || extension == ".sicd" || extension == ".sidd")
         {
             reader.reset(new six::NITFReadControl());
         }

@@ -2,7 +2,7 @@
  * This file is part of scene-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * scene-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -26,6 +26,7 @@
 #include <scene/sys_Conf.h>
 #include <except/Exception.h>
 #include <str/Convert.h>
+#include <math/Utilities.h>
 
 #include <scene/LLAToECEFTransform.h>
 #include <scene/ECEFToLLATransform.h>
@@ -55,6 +56,41 @@ LatLonAlt Utilities::ecefToLatLon(const GeographicGridECEFTransform& gridTransfo
 {
     return ecefToLatLon(
         gridTransform.rowColToECEF(static_cast<double>(row), static_cast<double>(col)));
+}
+
+Vector3 Utilities::computeETPNormal(const LatLon& latLon)
+{
+    const double latRad = latLon.getLatRadians();
+    const double lonRad = latLon.getLonRadians();
+
+    double sinLat, cosLat;
+    math::SinCos(latRad, sinLat, cosLat);
+    double sinLon, cosLon;
+    math::SinCos(lonRad, sinLon, cosLon);
+
+    return Vector3{{
+        cosLat * cosLon,
+        cosLat * sinLon,
+        sinLat
+    }};
+}
+
+Vector3 Utilities::computeETPNormal(const Vector3& vec)
+{
+    const LatLonAlt lla = Utilities::ecefToLatLon(vec);
+    const double latRad = lla.getLatRadians();
+    const double lonRad = lla.getLonRadians();
+
+    double sinLat, cosLat;
+    math::SinCos(latRad, sinLat, cosLat);
+    double sinLon, cosLon;
+    math::SinCos(lonRad, sinLon, cosLon);
+
+    return Vector3{{
+        cosLat * cosLon,
+        cosLat * sinLon,
+        sinLat
+    }};
 }
 
 double Utilities::remapZeroTo360(double degree)

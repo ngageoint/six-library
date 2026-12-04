@@ -2,7 +2,7 @@
  * This file is part of the CSM SIX Plugin
  * =========================================================================
  *
- * (C) Copyright 2025 - 2026, Arka Group, L.P.
+ * (C) Copyright 2025 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * The CSM SIX Plugin is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -35,6 +35,9 @@ namespace CSM
 class SIXSensorModelState
 {
 public:
+
+    static constexpr size_t MAX_NUM_PARAMS = 16;
+
     /**
      * Construct an empty sensor state object
      */
@@ -90,39 +93,60 @@ public:
         mDatasetName = datasetName;
     }
 
-    /* Use overridden sensor covariance matrix */
-    bool getOverrideSensorCovariance() const
+    /* Use overridden adjustable parameter values */
+    bool getOverrideParameters() const
     {
-        return mOverrideSensorCovariance;
-    }
-    void setOverrideSensorCovariance(bool override)
-    {
-        mOverrideSensorCovariance = override;
+        return mOverrideParameters;
     }
 
-    /* Sensor covariance matrix */
-    double getSensorCovariance(int idx1, int idx2) const
+    void setOverrideParameters(bool override)
     {
-        return mSensorCovariance(idx1, idx2);
+        mOverrideParameters = override;
     }
 
-    void setSensorCovariance(int idx1, int idx2, double cov)
+    /* Use overridden adjustable parameter covariance matrix */
+    bool getOverrideParameterCovariance() const
     {
-        mSensorCovariance(idx1, idx2) = cov;
+        return mOverrideParameterCovariance;
+    }
+    void setOverrideParameterCovariance(bool override)
+    {
+        mOverrideParameterCovariance = override;
+    }
+
+    /* Parameter covariance matrix */
+    double getParameterCovariance(int idx1, int idx2) const
+    {
+        return mParameterCovariance(idx1, idx2);
+    }
+
+    void setParameterCovariance(int idx1, int idx2, double cov)
+    {
+        mParameterCovariance(idx1, idx2) = cov;
+    }
+
+    /* Model state version */
+    size_t getStateVersion()
+    {
+        return mStateVersion;
     }
 
 protected:
     std::string initializeFromString(const std::string& stateString);
 
-    csm::param::Type mAdjustableTypes[scene::AdjustableParams::NUM_PARAMS];
+    size_t mStateVersion;
 
-    double mAdjustableValues[scene::AdjustableParams::NUM_PARAMS];
+    csm::param::Type mAdjustableTypes[MAX_NUM_PARAMS];
+
+    double mAdjustableValues[MAX_NUM_PARAMS];
 
     std::string mDatasetName;
 
-    bool mOverrideSensorCovariance;
+    bool mOverrideParameters;
 
-    math::linear::MatrixMxN<7, 7> mSensorCovariance;
+    bool mOverrideParameterCovariance;
+
+    math::linear::MatrixMxN<MAX_NUM_PARAMS, MAX_NUM_PARAMS> mParameterCovariance;
 };
 }
 }

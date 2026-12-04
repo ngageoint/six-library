@@ -2,7 +2,7 @@
  * This file is part of six.sidd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sidd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -52,26 +52,6 @@ double getCenterTime(const six::sidd::DerivedData& derived)
                              ->information.collectionDuration /
                 2;
     }
-}
-
-namespace
-{
-void getErrors(const six::sidd::DerivedData& data, scene::Errors& errors)
-{
-    if (!data.measurement->projection->isMeasurable())
-    {
-        throw except::Exception(Ctxt("Need measurable projection"));
-    }
-
-    const six::sidd::MeasurableProjection* const projection =
-        dynamic_cast<const six::sidd::MeasurableProjection*>(
-                    data.measurement->projection.get());
-
-    six::getErrors(data.errorStatistics.get(),
-                   types::RgAz<double>(projection->sampleSpacing.row,
-                                       projection->sampleSpacing.col),
-                   errors);
-}
 }
 }
 
@@ -445,9 +425,12 @@ std::unique_ptr<scene::ProjectionModel> Utilities::getProjectionModel(
 {
     const int lookDir = getSideOfTrack(data);
     scene::Errors errors;
-    ::getErrors(*data, errors);
 
     std::unique_ptr<scene::SceneGeometry> geom(getSceneGeometry(data));
+
+    six::getErrors(data->errorStatistics.get(),
+                   geom->getETPGrazingAngle(),
+                   errors);
 
     const six::ProjectionType gridType =
             data->measurement->projection->projectionType;
@@ -461,7 +444,7 @@ std::unique_ptr<scene::ProjectionModel> Utilities::getProjectionModel(
             dynamic_cast<six::sidd::PlaneProjection*>(
                         data->measurement->projection.get());
 
-        projModel.reset(new scene::PlaneProjectionModel(
+        projModel.reset(new scene::monostatic::PlaneProjectionModel(
                 geom->getSlantPlaneZ(),
                 plane->productPlane.rowUnitVector,
                 plane->productPlane.colUnitVector,
@@ -479,7 +462,7 @@ std::unique_ptr<scene::ProjectionModel> Utilities::getProjectionModel(
                         data->measurement->projection.get());
 
         projModel.reset(
-                new scene::GeodeticProjectionModel(geom->getSlantPlaneZ(),
+                new scene::monostatic::GeodeticProjectionModel(geom->getSlantPlaneZ(),
                                                    geo->referencePoint.ecef,
                                                    data->measurement->arpPoly,
                                                    geo->timeCOAPoly,
@@ -874,7 +857,7 @@ static void initGeoData(six::GeoDataBase& geoData)
     mem::ScopedCopyablePtr<six::GeoInfo> newGeoInfo(new six::GeoInfo());
     newGeoInfo->name = "GeoInfo";
     newGeoInfo->desc.push_back(param);
-    newGeoInfo->geometryLatLon.push_back(six::LatLon(36.5, 99.87));
+    newGeoInfo->point.push_back(six::LatLon(36.5, 99.87));
     geoData.geoInfos.push_back(newGeoInfo);
 }
 

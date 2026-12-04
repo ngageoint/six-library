@@ -2,8 +2,7 @@
  * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
- * (C) Copyright 2021, Maxar Technologies, Inc.
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -32,7 +31,7 @@
 // SIX 3.1.11	2022-May-13
 // SIX 3.1.12	2022-Jun-29
 // SIX 3.1.13	2022-Aug-02
-// SIX 3.1.14	2022-Aug-30 
+// SIX 3.1.14	2022-Aug-30
 // SIX 3.2.0	2022-Aug-30 (C++14)
 // SIX 3.2.1	2022-Nov-04
 // SIX 3.2.2	2022-Dec-14
@@ -40,13 +39,20 @@
 // SIX 3.2.4	2023-Aug-21
 // SIX 3.2.5	2023-Oct-23
 // SIX 3.3.0	2024-Mar-18
+// SIX 3.3.1	2024-Oct-04
+// SIX 3.3.2	2026-Jan-20
+// SIX 3.3.3	2026-Feb-10
+// SIX 3.3.4	2026-Jul-22
+// SIX 3.4.0	2026-Dec-10
 
 #define SIX_VERSION_MAJOR	3
-#define SIX_VERSION_MINOR	3
+#define SIX_VERSION_MINOR	4
 #define SIX_VERSION_PATCH	0 // a.k.a. "point," but that's too similar to "patch."
 //#define SIX_VERSION_BUILD	0 // a.k.a. "patch," but that's too similar to "point."
 //#define SIX_VERSION CODA_OSS_MAKE_VERSION_MMPB(SIX_VERSION_MAJOR, SIX_VERSION_MINOR, SIX_VERSION_PATCH, SIX_VERSION_BUILD)
 #define SIX_VERSION CODA_OSS_MAKE_VERSION_MMP(SIX_VERSION_MAJOR, SIX_VERSION_MINOR, SIX_VERSION_PATCH)
+
+#define SIX_RELEASE_DATE "20261210"
 
 namespace six
 {

@@ -2,7 +2,7 @@
  * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -332,6 +332,14 @@ protected:
      * @return returns the input Element
      */
     static XMLElem require(XMLElem element, const std::string& name);
+
+    /*!
+     * Retrieve a list of elements with a given tag.  Requires each child to
+     * have an "index" attribute.  Requires either the "size" attribute on the
+     * parent element or the expected size to be passed.
+     * @throw throws an Exception if an index is missing or duplicated.
+     */
+    static void getSortedElementList(const xml::lite::Element& elem, const std::string& tag, std::vector<XMLElem>& list, size_t expected = 0);
 
     const XmlLite& parser() const { return mXmlLite; }
     XmlLite& parser() { return mXmlLite; }

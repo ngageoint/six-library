@@ -2,7 +2,7 @@
  * This file is part of six.sicd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sicd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -23,6 +23,8 @@
 #ifndef __SIX_SCPCOA_H__
 #define __SIX_SCPCOA_H__
 
+#include <std/optional>
+
 #include <logging/Logger.h>
 #include "six/Init.h"
 #include "six/Types.h"
@@ -35,6 +37,83 @@ namespace six
 {
 namespace sicd
 {
+// Need the same structure for Tx and Rcv platforms
+// SICD 1.5 Vol. 1 Design and Implementation Description pg. 49.
+struct SIX_SICD_API BistaticPlatformType
+{
+    //! Tx/Rcv time t_COA_SCP
+    double time;
+
+    //! Tx/Rcv APC position at t_COA_SCP in ECEF
+    Vector3 pos;
+
+    //! Tx/Rcv APC velocity at t_COA_SCP in ECEF
+    Vector3 vel;
+
+    //! Tx/Rcv APC acceleration at t_COA_SCP in ECEF
+    Vector3 acc;
+
+    //! Side of Track for the Tx/Rcv platform
+    SideOfTrackType sideOfTrack;
+
+    //! Slant range from the Tx/Rcv APC to the SCP
+    double slantRange;
+
+    //! Ground range from the Tx/Rcv APC to the SCP
+    double groundRange;
+
+    //! Doppler Cone Angle to SCP
+    double dopplerConeAngle;
+
+    //! Grazing angle for the Tx/Rcv APC to the SCP LOS relative to the SCP ETP
+    double grazeAngle;
+
+    //! Incidence angle for Tx/Rcv APC to SCP LOS and SCP ETP
+    double incidenceAngle;
+
+    //! Angle from north for the line from SCP to Tx/Rcv APC projected onto
+    //! the SCP ETP. Measured clockwise in the ETP.
+    double azimAng;
+
+    bool operator==(const BistaticPlatformType& rhs) const {
+            return (time == rhs.time &&
+                    pos == rhs.pos &&
+                    vel == rhs.vel &&
+                    acc == rhs.acc &&
+                    sideOfTrack == rhs.sideOfTrack &&
+                    slantRange == rhs.slantRange &&
+                    groundRange == rhs.groundRange &&
+                    dopplerConeAngle == rhs.dopplerConeAngle &&
+                    grazeAngle == rhs.grazeAngle &&
+                    incidenceAngle == rhs.incidenceAngle &&
+                    azimAng == rhs.azimAng);
+        }
+};
+
+struct SIX_SICD_API BistaticSCPCOA
+{
+    //! Bistatic angle computed from SCP COA geometry
+    double bistaticAng;
+
+    //! Instantaneous rate of change of bistatic angle
+    double bistaticAngRate;
+
+    //! Parameters the describe the Transmit platform geometry relative to SCP
+    //! at time t_COA_SCP
+    BistaticPlatformType txPlatform;
+
+    //! Parameters the describe the Receive platform geometry relative to SCP
+    //! at time t_COA_SCP
+    BistaticPlatformType rcvPlatform;
+
+    bool operator==(const BistaticSCPCOA& rhs) const {
+        return (bistaticAng == rhs.bistaticAng &&
+                bistaticAngRate == rhs.bistaticAngRate &&
+                txPlatform == rhs.txPlatform &&
+                rcvPlatform == rhs.rcvPlatform);
+    }
+};
+
 class GeoData;
 struct Grid;
 struct Position;
@@ -101,6 +180,8 @@ struct SIX_SICD_API SCPCOA
     //  ETP.
     //  Added in 1.0.0
     double layoverAngle;
+
+    std::optional<BistaticSCPCOA> bistatic;
 
     //! Equality operator
     bool operator==(const SCPCOA& rhs) const;

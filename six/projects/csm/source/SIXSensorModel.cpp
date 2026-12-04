@@ -2,7 +2,7 @@
  * This file is part of the CSM SIX Plugin
  * =========================================================================
  *
- * (C) Copyright 2004 - 2026, Arka Group, L.P.
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * The CSM SIX Plugin is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -30,12 +30,19 @@
 #include <six/NITFReadControl.h>
 #include <six/csm/SIXSensorModel.h>
 #include <six/ErrorStatistics.h>
+#include <six/Version.h>
 
 #undef min
 #undef max
 
 namespace fs = std::filesystem;
+using math::linear::MatrixMxN;
 
+// Indices for the two parameters that are added to the base uniform error model
+// specifically for monostatic images
+constexpr size_t MONO_COMPOSITE_RG = scene::AdjustableParams::MONO_NUM_PARAMS + 0;
+constexpr size_t MONO_COMPOSITE_AZ = scene::AdjustableParams::MONO_NUM_PARAMS + 1;
+constexpr size_t MONO_ADDL_PARAMS = 2;
 
 namespace
 {
@@ -145,39 +152,64 @@ void matrixCondition(const math::linear::MatrixMxN<N, N>& m,
     cond = std::abs(eigsVec[eigsVec.size() - 1] / eigsVec[0]);
     posDefinite = eigsVec[eigsVec.size() - 1] > 0;
 }
+
+template <long unsigned int N, long unsigned int M>
+math::linear::MatrixMxN<N,N> subsetMatrix(const math::linear::MatrixMxN<M,M>& input)
+{
+    static_assert(M >= N, "Matrix input smaller than output");
+
+    math::linear::MatrixMxN<N,N> output;
+    for (size_t idx1 = 0; idx1 < N; idx1++)
+    {
+        for (size_t idx2 = 0; idx2 < N; idx2++)
+        {
+            output[idx1][idx2] = input[idx1][idx2];
+        }
+    }
+
+    return output;
+}
+
 }
 
 namespace six
 {
 namespace CSM
 {
+using math::linear::MatrixMxN;
+
 const char SIXSensorModel::FAMILY[] = CSM_GEOMETRIC_MODEL_FAMILY CSM_RASTER_FAMILY;
 
 SIXSensorModel::SIXSensorModel()
 {
 }
 
+csm::Version SIXSensorModel::getVersion() const
+{
+    return csm::Version(SIX_VERSION_MAJOR, SIX_VERSION_MINOR, SIX_VERSION_PATCH);
+}
+
 std::string SIXSensorModel::getModelState() const
 {
     SIXSensorModelState modelState;
 
-    for (size_t index = 0; index < scene::AdjustableParams::NUM_PARAMS; index++)
+    modelState.setOverrideParameters(true);
+    for (size_t index = 0; index < getNumParameters(); index++)
     {
         modelState.setAdjustableType(index, mAdjustableTypes[index]);
-        modelState.setAdjustableValue(
-                index, mProjection->getAdjustableParams().mParams[index]);
+        modelState.setAdjustableValue(index, getParameterValue(index));
     }
 
     modelState.setDatasetName(getImageIdentifier());
 
-    modelState.setOverrideSensorCovariance(true);
-    for (size_t idx1 = 0; idx1 < getNumSensorModelParameters(); idx1++)
+    modelState.setOverrideParameterCovariance(true);
+    for (size_t idx1 = 0; idx1 < getNumParameters(); idx1++)
     {
-        for (size_t idx2 = 0; idx2 < getNumSensorModelParameters(); idx2++)
+        for (size_t idx2 = 0; idx2 < getNumParameters(); idx2++)
         {
-            modelState.setSensorCovariance(idx1,
-                                           idx2,
-                                           mSensorCovariance(idx1, idx2));
+            modelState.setParameterCovariance(idx1,
+                                              idx2,
+                                              getParameterCovariance(idx1, idx2));
         }
     }
 
@@ -211,12 +243,11 @@ std::string SIXSensorModel::getSensorType() const
 
 int SIXSensorModel::getNumParameters() const
 {
-    // Without a covariance matrix, there are no adjustable parameters
-    if (mSensorCovariance == mSensorCovariance * 0)
+    if (isMonostatic())
     {
-        return 0;
+        return mProjection->getAdjustableParams().getNumParams() + MONO_ADDL_PARAMS;
     }
-    return scene::AdjustableParams::NUM_PARAMS;
+    return mProjection->getAdjustableParams().getNumParams();
 }
 
 std::string SIXSensorModel::getParameterName(int index) const
@@ -224,10 +255,18 @@ std::string SIXSensorModel::getParameterName(int index) const
     if (index < 0 || index >= getNumParameters())
     {
         throw csm::Error(csm::Error::INDEX_OUT_OF_RANGE,
-                "Invalid index in call in function call",
-                " SIXSensorModel::getParameterName");
+                FmtX("Invalid index %d in function call", index),
+                "SIXSensorModel::getParameterName");
     }
-    return scene::AdjustableParams::name(
+    if (isMonostatic() && index == MONO_COMPOSITE_RG)
+    {
+        return "Composite Range";
+    }
+    if (isMonostatic() && index == MONO_COMPOSITE_AZ)
+    {
+        return "Composite Azimuth";
+    }
+    return mProjection->getAdjustableParams().name(
             static_cast<scene::AdjustableParams::ParamsEnum>(index));
 }
 
@@ -236,10 +275,18 @@ std::string SIXSensorModel::getParameterUnits(int index) const
     if (index < 0 || index >= getNumParameters())
     {
         throw csm::Error(csm::Error::INDEX_OUT_OF_RANGE,
-                "Invalid index in call in function call",
-                " SIXSensorModel::getParameterUnits");
+                FmtX("Invalid index %d in function call", index),
+                "SIXSensorModel::getParameterUnits");
     }
-    return scene::AdjustableParams::units(
+    if (isMonostatic() && index == MONO_COMPOSITE_RG)
+    {
+        return "m";
+    }
+    if (isMonostatic() && index == MONO_COMPOSITE_AZ)
+    {
+        return "m";
+    }
+    return mProjection->getAdjustableParams().units(
             static_cast<scene::AdjustableParams::ParamsEnum>(index));
 }
 
@@ -253,8 +300,8 @@ bool SIXSensorModel::isParameterShareable(int index) const
     if (index < 0 || index >= getNumParameters())
     {
         throw csm::Error(csm::Error::INDEX_OUT_OF_RANGE,
-                "Invalid index in call in function call",
-                " SIXSensorModel::isParameterShareable");
+                FmtX("Invalid index %d in function call", index),
+                "SIXSensorModel::isParameterShareable");
     }
 
     return false;
@@ -266,8 +313,8 @@ SIXSensorModel::getParameterSharingCriteria(int index) const
     if (index < 0 || index >= getNumParameters())
     {
         throw csm::Error(csm::Error::INDEX_OUT_OF_RANGE,
-                "Invalid index in call in function call",
-                " SIXSensorModel::getParameterSharingCriteria");
+                FmtX("Invalid index %d in function call", index),
+                "SIXSensorModel::getParameterSharingCriteria");
     }
 
     return csm::SharingCriteria();
@@ -278,8 +325,16 @@ double SIXSensorModel::getParameterValue(int index) const
     if (index < 0 || index >= getNumParameters())
     {
         throw csm::Error(csm::Error::INDEX_OUT_OF_RANGE,
-                "Invalid index in call in function call",
-                " SIXSensorModel::getParameterValue");
+                FmtX("Invalid index %d in function call", index),
+                "SIXSensorModel::getParameterValue");
+    }
+    if (isMonostatic() && index == MONO_COMPOSITE_RG)
+    {
+        return mMonoCompositeRg;
+    }
+    if (isMonostatic() && index == MONO_COMPOSITE_AZ)
+    {
+        return mMonoCompositeAz;
     }
     return mProjection->getAdjustableParams()[index];
 }
@@ -289,8 +344,16 @@ void SIXSensorModel::setParameterValue(int index, double value)
     if (index < 0 || index >= getNumParameters())
     {
         throw csm::Error(csm::Error::INDEX_OUT_OF_RANGE,
-                "Invalid index in call in function call",
-                " SIXSensorModel::setParameterValue");
+                FmtX("Invalid index %d in function call", index),
+                "SIXSensorModel::setParameterValue");
+    }
+    if (isMonostatic() && index == MONO_COMPOSITE_RG)
+    {
+        mMonoCompositeRg = value;
+    }
+    if (isMonostatic() && index == MONO_COMPOSITE_AZ)
+    {
+        mMonoCompositeAz = value;
     }
     mProjection->getAdjustableParams().mParams[index] = value;
 }
@@ -300,8 +363,8 @@ csm::param::Type SIXSensorModel::getParameterType(int index) const
     if (index < 0 || index >= getNumParameters())
     {
         throw csm::Error(csm::Error::INDEX_OUT_OF_RANGE,
-                "Invalid index in call in function call",
-                " SIXSensorModel::getParameterType");
+                FmtX("Invalid index %d in function call", index),
+                "SIXSensorModel::getParameterType");
     }
     return mAdjustableTypes[index];
 }
@@ -311,8 +374,8 @@ void SIXSensorModel::setParameterType(int index, csm::param::Type pType)
     if (index < 0 || index >= getNumParameters())
     {
         throw csm::Error(csm::Error::INDEX_OUT_OF_RANGE,
-                "Invalid index in call in function call",
-                " SIXSensorModel::setParameterType");
+                FmtX("Invalid index %d in function call", index),
+                "SIXSensorModel::setParameterType");
     }
     mAdjustableTypes[index] = pType;
 }
@@ -323,11 +386,11 @@ double SIXSensorModel::getParameterCovariance(int index1, int index2) const
         index2 < 0 || index2 >= getNumParameters())
     {
         throw csm::Error(csm::Error::INDEX_OUT_OF_RANGE,
-                "Invalid index in call in function call",
-                " SIXSensorModel::getParameterCovariance");
+                FmtX("Invalid index %d or %d in function call", index1, index2),
+                "SIXSensorModel::getParameterCovariance");
     }
 
-    return mSensorCovariance(index1, index2);
+    return mProjection->getUniformModelCovarianceValue(index1, index2);
 }
 
 void SIXSensorModel::setParameterCovariance(int index1,
@@ -338,11 +401,11 @@ void SIXSensorModel::setParameterCovariance(int index1,
         index2 < 0 || index2 >= getNumParameters() )
     {
         throw csm::Error(csm::Error::INDEX_OUT_OF_RANGE,
-                "Invalid index in call in function call",
-                " SIXSensorModel::setParameterCovariance");
+                FmtX("Invalid index %d or %d in function call", index1, index2),
+                "SIXSensorModel::setParameterCovariance");
     }
 
-    mSensorCovariance(index1, index2) = covariance;
+    mProjection->setUniformModelCovarianceValue(index1, index2, covariance);
 }
 
 int SIXSensorModel::getNumGeometricCorrectionSwitches() const
@@ -460,32 +523,15 @@ csm::RasterGM::SensorPartials SIXSensorModel::computeSensorPartials(
     if (index < 0 || index >= getNumParameters())
     {
         throw csm::Error(csm::Error::INDEX_OUT_OF_RANGE,
-                        "Invalid index in call in function call",
-                        " SIXSensorModel::computeSensorPartials");
+                        FmtX("Invalid index %d in function call", index),
+                        "SIXSensorModel::computeSensorPartials");
     }
 
     try
     {
-        const scene::Vector3 sceneGroundPt(toVector3(groundPt));
-
-        const types::RowCol<double> pixelPt = fromPixel(imagePt);
-
-        const math::linear::MatrixMxN<2, 7> sensorPartials =
-                mProjection->sceneToImageSensorPartials(sceneGroundPt,
-                                                        pixelPt);
-
-        // TODO: Currently no way to determine the actual precision that was
-        //       achieved, so setting it to the desired precision
-        if (achievedPrecision)
-        {
-            *achievedPrecision = desiredPrecision;
-        }
-
-        // Return value is in pixels / sensor units
-        types::RowCol<double> ss = getSampleSpacing();
-        return csm::RasterGM::SensorPartials(
-                sensorPartials[0][index] / ss.row,
-                sensorPartials[1][index] / ss.col);
+        auto allPartials = computeAllSensorPartials(
+            imagePt, groundPt, csm::param::VALID, desiredPrecision, achievedPrecision, warnings);
+        return allPartials[index];
     }
     catch (const except::Exception& ex)
     {
@@ -530,7 +576,7 @@ SIXSensorModel::computeAllSensorPartials(
         const csm::ImageCoord& imagePt,
         const csm::EcefCoord& groundPt,
         csm::param::Set pSet,
-         double desiredPrecision,
+        double desiredPrecision,
         double* achievedPrecision,
         csm::WarningList* warnings) const
 {
@@ -539,9 +585,40 @@ SIXSensorModel::computeAllSensorPartials(
         const scene::Vector3 sceneGroundPt(toVector3(groundPt));
 
         const types::RowCol<double> pixelPt = fromPixel(imagePt);
-        const math::linear::MatrixMxN<2, 7> sensorPartials =
-                mProjection->sceneToImageSensorPartials(sceneGroundPt,
-                                                        pixelPt);
+        auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
+        auto* biProj = dynamic_cast<scene::bistatic::ProjectionModel*>(mProjection.get());
+
+        math::linear::Matrix2D<double> sensorPartials;
+        if (monoProj)
+        {
+            math::linear::Matrix2D<double> basePartials = monoProj->sceneToImageSensorPartials(sceneGroundPt, pixelPt);
+            sensorPartials = math::linear::Matrix2D<double>(2, scene::AdjustableParams::MONO_NUM_PARAMS + MONO_ADDL_PARAMS);
+            for (size_t r = 0; r < 2; r++)
+            {
+                for (size_t c = 0; c < scene::AdjustableParams::MONO_NUM_PARAMS; c++)
+                {
+                    sensorPartials(r, c) = basePartials(r, c);
+                }
+            }
+
+            scene::ImageLocationSensitivityMatrices ilMats = monoProj->computeImageLocationSensitivityMatrices(sceneGroundPt);
+
+            // Augment the partials matrix for the additional sensor model parameters
+            sensorPartials(0, MONO_COMPOSITE_RG) = ilMats.m_IL_SPXY(0, 0);
+            sensorPartials(1, MONO_COMPOSITE_RG) = ilMats.m_IL_SPXY(1, 0);
+            sensorPartials(0, MONO_COMPOSITE_AZ) = ilMats.m_IL_SPXY(0, 1);
+            sensorPartials(1, MONO_COMPOSITE_AZ) = ilMats.m_IL_SPXY(1, 1);
+        }
+        else if (biProj)
+        {
+            sensorPartials = biProj->sceneToImageSensorPartials(sceneGroundPt, pixelPt);
+        }
+        else
+        {
+            throw csm::Error(csm::Error::UNKNOWN_ERROR,
+                    "Unrecognized collection type",
+                    "SIXSensorModel::computeSensorPartials");
+        }
 
         // TODO: Currently no way to determine the actual precision that was
         //       achieved, so setting it to the desired precision
@@ -550,15 +627,17 @@ SIXSensorModel::computeAllSensorPartials(
             *achievedPrecision = desiredPrecision;
         }
 
+        const std::vector<int> paramSet = getParameterSetIndices(pSet);
+
         // Return value is in pixels/sensor units
-        std::vector<SensorPartials> sensorPartialsVec(7, SensorPartials(0,0));
+        std::vector<SensorPartials> sensorPartialsVec(paramSet.size(), SensorPartials(0,0));
         types::RowCol<double> ss = getSampleSpacing();
-        for (size_t idx = 0; idx < 7; ++idx)
+        for (size_t idx = 0; idx < paramSet.size(); ++idx)
         {
             sensorPartialsVec[idx].first =
-                    sensorPartials[0][idx] / ss.row;
+                    sensorPartials[0][paramSet[idx]] / ss.row;
             sensorPartialsVec[idx].second =
-                    sensorPartials[1][idx] / ss.col;
+                    sensorPartials[1][paramSet[idx]] / ss.col;
         }
         return sensorPartialsVec;
     }
@@ -628,13 +707,43 @@ std::vector<double> SIXSensorModel::getUnmodeledCrossCovariance(
     // returns line and sample covariance in pixels squared
     try
     {
-        types::RowCol<double> pixelPt1 = fromPixel(pt1);
-        const math::linear::MatrixMxN<2, 2, double> unmodeledError1 =
-                mProjection->getUnmodeledErrorCovariance(pixelPt1);
+        // Per the CSM documentation, unmodeled error (in the CSM sense) needs
+        // to roll up all errors besides the APO-related errors and the point
+        // selection error.  However, there are two sources of error covariance
+        // for the APO values: component and composite.  There is one component
+        // covariance for each APO parameter.  The composite is a rollup of the
+        // component errors at the SCP and is only a 2x2 matrix.
+        //
+        // The component covariances will be used directly for the parameter
+        // covariance values, allowing them to be visible and editable through
+        // the CSM API.  Some collections may have both component and composite
+        // errors available.  In those cases, the component errors should be
+        // used.
+        //
+        // The composite covariances cannot be unique mapped backwards to the
+        // full component covariance matrix, so they are not used like that.
+        // Instead, if the component errors are not available, the composite
+        // errors are folded into the unmodeled error through this call.  The
+        // parameter covariances in the CSM API will be all zeros.  If a
+        // non-zero value is set for a parameter covariance, then the
+        // calculations will switch to using component values and will ignore
+        // the composite values that were originally provided in the product
+        // metadata.
 
-        types::RowCol<double> pixelPt2 = fromPixel(pt2);
-        const math::linear::MatrixMxN<2, 2, double> unmodeledError2 =
-                mProjection->getUnmodeledErrorCovariance(pixelPt2);
+        const scene::Vector3& scp = mProjection->imageGridToECEF({0., 0.});
+        Vector3 uGPN_ETP = scene::Utilities::computeETPNormal(scp);
+
+        const types::RowCol<double> imagePtMeters1 = fromPixel(pt1);
+        const scene::Vector3 groundPt1 = mProjection->imageToScene(imagePtMeters1, scp, uGPN_ETP);
+
+        const types::RowCol<double> imagePtMeters2 = fromPixel(pt2);
+        const scene::Vector3 groundPt2 = mProjection->imageToScene(imagePtMeters2, scp, uGPN_ETP);
+
+        MatrixMxN<2, 2> c_ilpt_rgaz1 = mProjection->uniformUnmodeledError(groundPt1);
+        MatrixMxN<2, 2> c_ilpt_rgaz2 = mProjection->uniformUnmodeledError(groundPt2);
+
+        MatrixMxN<2, 2> unmodeledError1 = mProjection->computeSceneToImageError(groundPt1, c_ilpt_rgaz1, {});
+        MatrixMxN<2, 2> unmodeledError2 = mProjection->computeSceneToImageError(groundPt2, c_ilpt_rgaz2, {});
 
         // Get in the right units
         const types::RowCol<double> ss = getSampleSpacing();
@@ -654,8 +763,8 @@ std::vector<double> SIXSensorModel::getUnmodeledCrossCovariance(
         unmodeledErrorVec[2] = crossCovar[1][0];
         unmodeledErrorVec[3] = crossCovar[1][1];
 
-        types::RowCol<double> diff{std::abs(pixelPt1.row - pixelPt2.row),
-                                   std::abs(pixelPt1.col - pixelPt2.col)};
+        types::RowCol<double> diff{std::abs(imagePtMeters1.row - imagePtMeters2.row),
+                                   std::abs(imagePtMeters1.col - imagePtMeters2.col)};
 
         // If optional unmodeled decorrelation block is not present, assume full
         // correlation of the covariance matrix for a point with itself, but
@@ -723,8 +832,20 @@ csm::ImageCoord SIXSensorModel::groundToImageImpl(
 
     // TODO: Currently no way to specify desiredPrecision when calling
     //       sceneToImage()
-    const types::RowCol<double> imagePt =
+    types::RowCol<double> imagePt =
             mProjection->sceneToImage(sceneGroundPt);
+
+    if (isMonostatic())
+    {
+        // Apply adjustments from augmented sensor model
+        scene::ImageLocationSensitivityMatrices ilMats = mProjection->computeImageLocationSensitivityMatrices(sceneGroundPt);
+        double deltaRg = mProjection->getAdjustableParams().mParams[MONO_COMPOSITE_RG];
+        double deltaAz = mProjection->getAdjustableParams().mParams[MONO_COMPOSITE_AZ];
+        MatrixMxN<2, 1> ilOffset = ilMats.m_IL_SPXY * MatrixMxN<2, 1>({deltaRg, deltaAz});
+        imagePt.row += ilOffset(0, 0);
+        imagePt.col += ilOffset(1, 0);
+    }
+
     const types::RowCol<double> pixelPt = toPixel(imagePt);
 
     Vector3 groundPlaneNormal(sceneGroundPt);
@@ -781,41 +902,76 @@ csm::ImageCoordCovar SIXSensorModel::groundToImage(
                                                           desiredPrecision,
                                                           achievedPrecision,
                                                           warnings);
+
+#if 1
+        // EcefCoordCovar is in meters squared, which is what SIX expects.  The
+        // values can be copied through directly.
+        math::linear::MatrixMxN<3, 3> c_pt_sel(0.);
+        for (size_t i1 = 0; i1 < 3; i1++)
+        {
+            for (size_t i2 = 0; i2 < 3; i2++)
+            {
+                c_pt_sel(i1, i2) = groundPt.covar2d(i1, i2);
+            }
+        }
+
+        MatrixMxN<2, 2> c_ilpt_rgaz =
+                mProjection->uniformModeledError(toVector3(groundPt)) +
+                mProjection->uniformUnmodeledError(toVector3(groundPt));
+
+        MatrixMxN<2, 2> result = mProjection->computeSceneToImageError(
+                                    toVector3(groundPt), c_ilpt_rgaz, c_pt_sel);
+
+        csm::ImageCoordCovar csmErrorCovar;
+        csmErrorCovar.line = imagePt.line;
+        csmErrorCovar.samp = imagePt.samp;
+
+        // SIX produces covariance in meters squared.  ImageCoordCovar
+        // covariances are in pixels squared.  Use sample spacing to convert.
+        types::RowCol<double> ss = getSampleSpacing();
+        csmErrorCovar.covariance[0] = result(0, 0) / (ss.row * ss.row);
+        csmErrorCovar.covariance[1] = result(0, 1) / (ss.row * ss.col);
+        csmErrorCovar.covariance[2] = result(1, 0) / (ss.col * ss.row);
+        csmErrorCovar.covariance[3] = result(1, 1) / (ss.col * ss.col);
+
+        return csmErrorCovar;
+
+#else
         const scene::Vector3 scenePt(toVector3(groundPt));
         types::RowCol<double> pixelPt(fromPixel(imagePt));
+        auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
+        MatrixMxN<7, 7> sensorCovarMono;
+        for (int ii = 0; ii < 7; ii++)
+        {
+            for (int jj = 0; jj < 7; jj++)
+            {
+                sensorCovarMono(ii, jj) = getParameterCovariance(ii, jj);
+            }
+        }
+        //auto sensorCovarMono = subsetMatrix<7,MAX_NUM_PARAMS>(mSensorCovariance);
         // m^2
         // NOTE: See mSensorCovariance member variable definition in header
         //       for why we're not computing the sensor covariance for this
         //       point
-        const math::linear::MatrixMxN<3, 3> userCovar(groundPt.covariance);
-        const math::linear::MatrixMxN<2, 7> sensorPartials =
-                mProjection->sceneToImageSensorPartials(scenePt);
-        const math::linear::MatrixMxN<2, 3> imagePartials =
-                mProjection->sceneToImagePartials(scenePt);
-        const math::linear::MatrixMxN<2, 2> unmodeledCovar =
-                mProjection->getUnmodeledErrorCovariance(pixelPt);
-        const math::linear::MatrixMxN<2, 2> errorCovar =
+        const MatrixMxN<3, 3> userCovar(groundPt.covariance);
+        const MatrixMxN<2, 7> sensorPartials = monoProj->sceneToImageSensorPartials(scenePt);
+        const MatrixMxN<2, 3> imagePartials = mProjection->sceneToImagePartials(scenePt);
+        const MatrixMxN<2, 2> unmodeledCovar = mProjection->getUnmodeledErrorCovariance(pixelPt);
+        const MatrixMxN<2, 2> errorCovar =
                 unmodeledCovar +
                 (imagePartials * userCovar * imagePartials.transpose()) +
-                (sensorPartials * mSensorCovariance *
-                 sensorPartials.transpose());
+                (sensorPartials * sensorCovarMono * sensorPartials.transpose());
         csm::ImageCoordCovar csmErrorCovar;
-        types::RowCol<double> ss = getSampleSpacing();
         csmErrorCovar.line = imagePt.line;
         csmErrorCovar.samp = imagePt.samp;
-        csmErrorCovar.covariance[0] =
-                errorCovar[0][0] / (ss.row * ss.row);
-        csmErrorCovar.covariance[1] =
-                errorCovar[0][1] /
-                (ss.row *
-                 ss.col);
-        csmErrorCovar.covariance[2] =
-                errorCovar[1][0] /
-                (ss.row *
-                 ss.col);
-        csmErrorCovar.covariance[3] =
-                errorCovar[1][1] / (ss.col * ss.col);
+
+        types::RowCol<double> ss = getSampleSpacing();
+        csmErrorCovar.covariance[0] = errorCovar[0][0] / (ss.row * ss.row);
+        csmErrorCovar.covariance[1] = errorCovar[0][1] / (ss.row * ss.col);
+        csmErrorCovar.covariance[2] = errorCovar[1][0] / (ss.row * ss.col);
+        csmErrorCovar.covariance[3] = errorCovar[1][1] / (ss.col * ss.col);
         return csmErrorCovar;
+#endif
     }
     catch (const except::Exception& ex)
     {
@@ -835,8 +991,21 @@ csm::EcefCoord SIXSensorModel::imageToGround(const csm::ImageCoord& imagePt,
     {
         const types::RowCol<double> imagePtMeters = fromPixel(imagePt);
 
-        const scene::Vector3 groundPt =
+        scene::Vector3 groundPt =
                 mProjection->imageToScene(imagePtMeters, height);
+
+        if (isMonostatic())
+        {
+            // Apply adjustments from augmented sensor model
+            scene::ImageLocationSensitivityMatrices ilMats = mProjection->computeImageLocationSensitivityMatrices(groundPt);
+            MatrixMxN<2, 1> ilOffset = ilMats.m_IL_SPXY * MatrixMxN<2, 1>({mMonoCompositeRg, mMonoCompositeAz});
+
+            types::RowCol<double> imageGridPointOffset;
+            imageGridPointOffset.row = imagePtMeters.row + ilOffset(0, 0);
+            imageGridPointOffset.col = imagePtMeters.col + ilOffset(1, 0);
+
+            groundPt = mProjection->imageToScene(imageGridPointOffset, height);
+        }
 
         const scene::ECEFToLLATransform ecefToLatLon;
         const LatLonAlt groundPtLatLon = ecefToLatLon.transform(groundPt);
@@ -879,28 +1048,67 @@ csm::EcefCoordCovar SIXSensorModel::imageToGround(
                                                       achievedPrecision,
                                                       warnings);
 
+        types::RowCol<double> ss = getSampleSpacing();
+#if 1
+        // ImageCoordCovar covariances are in pixels squared.  SIX expects
+        // covariance in meters squared.  Use sample spacing to convert.
+        MatrixMxN<2, 2> c_il_sel;
+        c_il_sel(0, 0) = imagePt.covar2d(0, 0) * (ss.row * ss.row);
+        c_il_sel(0, 1) = imagePt.covar2d(0, 1) * (ss.row * ss.col);
+        c_il_sel(1, 0) = imagePt.covar2d(1, 0) * (ss.col * ss.row);
+        c_il_sel(1, 1) = imagePt.covar2d(1, 1) * (ss.col * ss.col);
+
+        MatrixMxN<2, 2> c_ilpt_rgaz =
+                mProjection->uniformModeledError(toVector3(groundPt)) +
+                mProjection->uniformUnmodeledError(toVector3(groundPt));
+
+        MatrixMxN<3, 3> result = mProjection->computeImageToSceneError(
+                                    toVector3(groundPt), c_ilpt_rgaz, c_il_sel, heightVariance);
+
+        csm::EcefCoordCovar csmErrorCovar;
+        csmErrorCovar.x = groundPt.x;
+        csmErrorCovar.y = groundPt.y;
+        csmErrorCovar.z = groundPt.z;
+        for (size_t ii = 0; ii < 3; ++ii)
+        {
+            for (size_t jj = 0; jj < 3; ++jj)
+            {
+                csmErrorCovar.covariance[ii * 3 + jj] = result(ii, jj);
+            }
+        }
+
+        return csmErrorCovar;
+
+#else
         const double a = scene::WGS84EllipsoidModel::EQUATORIAL_RADIUS_METERS;
         const double b = scene::WGS84EllipsoidModel::POLAR_RADIUS_METERS;
         const scene::Vector3 scenePt(toVector3(groundPt));
         types::RowCol<double> pixelPt(fromPixel((csm::ImageCoord&) imagePt));
 
+
+        MatrixMxN<7, 7> sensorCovarMono;
+        for (int ii = 0; ii < 7; ii++)
+        {
+            for (int jj = 0; jj < 7; jj++)
+            {
+                sensorCovarMono(ii, jj) = getParameterCovariance(ii, jj);
+            }
+        }
+
         // NOTE: See mSensorCovariance member variable definition in header
         //       for why we're not computing the sensor covariance for this
         //       point
-        const math::linear::MatrixMxN<2, 2> userCovar(imagePt.covariance);
-        math::linear::MatrixMxN<2, 2> unmodeledCovar =
-                mProjection->getUnmodeledErrorCovariance(pixelPt);
-        math::linear::MatrixMxN<2, 3> groundPartials =
-                mProjection->sceneToImagePartials(scenePt);
-        math::linear::MatrixMxN<2, 7> sensorPartials =
-                mProjection->sceneToImageSensorPartials(scenePt);
+        const MatrixMxN<2, 2> userCovar(imagePt.covariance);
+        MatrixMxN<2, 2> unmodeledCovar = mProjection->getUnmodeledErrorCovariance(pixelPt);
+        MatrixMxN<2, 3> groundPartials = mProjection->sceneToImagePartials(scenePt);
+        auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
+        MatrixMxN<2, 7> sensorPartials = monoProj->sceneToImageSensorPartials(scenePt);
 
         math::linear::MatrixMxN<10, 10> fullCovar(0.0);
         unmodeledCovar = unmodeledCovar + userCovar;
         fullCovar.addInPlace(unmodeledCovar, 0, 0);
         fullCovar[2][2] = heightVariance;
-        fullCovar.addInPlace(mSensorCovariance, 3, 3);
-        types::RowCol<double> ss = getSampleSpacing();
+        fullCovar.addInPlace(sensorCovarMono, 3, 3);
         for (size_t ii = 0; ii < 3; ++ii)
         {
             groundPartials[0][ii] /= ss.row;
@@ -920,20 +1128,19 @@ csm::EcefCoordCovar SIXSensorModel::imageToGround(
         B[2][2] = 2 * groundPt.z / square(b + height);
 
         math::linear::MatrixMxN<3, 10> A(0.0);
-        A[2][2] = -2.0 * ((square(groundPt.x) + square(groundPt.y)) /
-                          cube(a + height) +
-                  square(groundPt.z) / cube(b + height));
+        A[2][2] = -2.0 * ((square(groundPt.x) + square(groundPt.y)) / cube(a + height) +
+                square(groundPt.z) / cube(b + height));
         A.addInPlace(sensorPartials, 0, 3);
         A[0][0] = A[1][1] = 1.0;
 
-        const math::linear::MatrixMxN<3, 3> Q = A * fullCovar * A.transpose();
+        const MatrixMxN<3, 3> Q = A * fullCovar * A.transpose();
 
-        const math::linear::MatrixMxN<3, 3> Qinv = inverse(Q);
+        const MatrixMxN<3, 3> Qinv = inverse(Q);
 
-        const math::linear::MatrixMxN<3, 3> imageToGroundCovarInv =
+        const MatrixMxN<3, 3> imageToGroundCovarInv =
                 B.transpose() * Qinv * B;
 
-        const math::linear::MatrixMxN<3, 3> errorCovar =
+        const MatrixMxN<3, 3> errorCovar =
                 inverse(imageToGroundCovarInv);
 
         csm::EcefCoordCovar csmErrorCovar;
@@ -949,6 +1156,7 @@ csm::EcefCoordCovar SIXSensorModel::imageToGround(
         }
 
         return csmErrorCovar;
+#endif
     }
     catch (const except::Exception& ex)
     {
@@ -1000,7 +1208,35 @@ SIXSensorModel::getSensorPosition(const csm::ImageCoord& imagePt) const
     try
     {
         const double time = mProjection->computeImageTime(fromPixel(imagePt));
-        return toEcefCoord(mProjection->computeARPPosition(time));
+
+        auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
+        auto* biProj = dynamic_cast<scene::bistatic::ProjectionModel*>(mProjection.get());
+
+        if (monoProj)
+        {
+            return toEcefCoord(monoProj->computeARPPosition(time));
+        }
+        else if (biProj)
+        {
+            Vector3 grpCOA;
+            Vector3 txPosCOA, txVelCOA;
+            Vector3 rxPosCOA, rxVelCOA;
+            double tCOA, txCOA, rxCOA;
+
+            biProj->computeAPCPosVel(tCOA, txCOA, rxCOA,
+                                     grpCOA,
+                                     txPosCOA, txVelCOA,
+                                     rxPosCOA, rxVelCOA);
+
+            Vector3 bistaticPos = (txPosCOA + rxPosCOA) / 2.;
+            return toEcefCoord(bistaticPos);
+        }
+        else
+        {
+            throw csm::Error(csm::Error::UNKNOWN_ERROR,
+                    "Unrecognized collection type",
+                    "SIXSensorModel::getSensorPosition");
+        }
     }
     catch (const except::Exception& ex)
     {
@@ -1014,7 +1250,34 @@ csm::EcefCoord SIXSensorModel::getSensorPosition(double time) const
 {
     try
     {
-        return toEcefCoord(mProjection->computeARPPosition(time));
+        auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
+        auto* biProj = dynamic_cast<scene::bistatic::ProjectionModel*>(mProjection.get());
+
+        if (monoProj)
+        {
+            return toEcefCoord(monoProj->computeARPPosition(time));
+        }
+        else if (biProj)
+        {
+            Vector3 grpCOA;
+            Vector3 txPosCOA, txVelCOA;
+            Vector3 rxPosCOA, rxVelCOA;
+            double tCOA, txCOA, rxCOA;
+
+            biProj->computeAPCPosVel(tCOA, txCOA, rxCOA,
+                                     grpCOA,
+                                     txPosCOA, txVelCOA,
+                                     rxPosCOA, rxVelCOA);
+
+            Vector3 bistaticPos = (txPosCOA + rxPosCOA) / 2.;
+            return toEcefCoord(bistaticPos);
+        }
+        else
+        {
+            throw csm::Error(csm::Error::UNKNOWN_ERROR,
+                    "Unrecognized collection type",
+                    "SIXSensorModel::getSensorPosition");
+        }
     }
     catch (const except::Exception& ex)
     {
@@ -1030,7 +1293,35 @@ SIXSensorModel::getSensorVelocity(const csm::ImageCoord& imagePt) const
     try
     {
         const double time = mProjection->computeImageTime(fromPixel(imagePt));
-        return toEcefVector(mProjection->computeARPVelocity(time));
+
+        auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
+        auto* biProj = dynamic_cast<scene::bistatic::ProjectionModel*>(mProjection.get());
+
+        if (monoProj)
+        {
+            return toEcefVector(monoProj->computeARPPosition(time));
+        }
+        else if (biProj)
+        {
+            Vector3 grpCOA;
+            Vector3 txPosCOA, txVelCOA;
+            Vector3 rxPosCOA, rxVelCOA;
+            double tCOA, txCOA, rxCOA;
+
+            biProj->computeAPCPosVel(tCOA, txCOA, rxCOA,
+                                     grpCOA,
+                                     txPosCOA, txVelCOA,
+                                     rxPosCOA, rxVelCOA);
+
+            Vector3 bistaticVel = (txVelCOA + rxVelCOA) / 2.;
+            return toEcefVector(bistaticVel);
+        }
+        else
+        {
+            throw csm::Error(csm::Error::UNKNOWN_ERROR,
+                    "Unrecognized collection type",
+                    "SIXSensorModel::getSensorPosition");
+        }
     }
     catch (const except::Exception& ex)
     {
@@ -1044,7 +1335,34 @@ csm::EcefVector SIXSensorModel::getSensorVelocity(double time) const
 {
     try
     {
-        return toEcefVector(mProjection->computeARPVelocity(time));
+        auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
+        auto* biProj = dynamic_cast<scene::bistatic::ProjectionModel*>(mProjection.get());
+
+        if (monoProj)
+        {
+            return toEcefVector(monoProj->computeARPPosition(time));
+        }
+        else if (biProj)
+        {
+            Vector3 grpCOA;
+            Vector3 txPosCOA, txVelCOA;
+            Vector3 rxPosCOA, rxVelCOA;
+            double tCOA, txCOA, rxCOA;
+
+            biProj->computeAPCPosVel(tCOA, txCOA, rxCOA,
+                                     grpCOA,
+                                     txPosCOA, txVelCOA,
+                                     rxPosCOA, rxVelCOA);
+
+            Vector3 bistaticVel = (txVelCOA + rxVelCOA) / 2.;
+            return toEcefVector(bistaticVel);
+        }
+        else
+        {
+            throw csm::Error(csm::Error::UNKNOWN_ERROR,
+                    "Unrecognized collection type",
+                    "SIXSensorModel::getSensorPosition");
+        }
     }
     catch (const except::Exception& ex)
     {
@@ -1093,31 +1411,46 @@ void SIXSensorModel::setSchemaDir(const std::string& dataDir)
     }
     else
     {
-        const auto schemaDir = fs::path(dataDir) / "schema" / "six";
-        if (fs::exists(schemaDir))
+        // Sensor model unit testing inside six-library may be run from the
+        // build tree and not the install tree.  When running from the build
+        // tree, it uses the schemas from the source tree.  In the source tree,
+        // the SICD and SIDD schemas are not stored in the same directory.  The
+        // CSM plugin interface only allows one data directory to be specified,
+        // and it is usually shared among all plugins.  For unit testing, our
+        // plugin will be the only one loaded so we can redefine it to allow
+        // multiple paths with a delimiter.
+        std::vector<std::string> dataDirs = str::split(dataDir, sys::Path::separator());
+
+        std::vector<std::string> result;
+        for (std::string& thisDataDir : dataDirs)
         {
-            mSchemaDirs.resize(1);
-            mSchemaDirs[0] = schemaDir.string();
-            return;
+            const auto schemaDir = fs::path(thisDataDir) / "schema" / "six";
+            if (fs::exists(schemaDir))
+            {
+                result.push_back(schemaDir.string());
+            }
+
+            // We will also allow pointing directly to a schema directory for a
+            // particular module (SICD or SIDD) to allow the CSM plugin unit tests
+            // to function properly.
+            const auto schemaFile1 =
+                    fs::path(thisDataDir) / "SICD_schema_V0.5.0_2011_01_12.xsd";
+            const auto schemaFile2 =
+                    fs::path(thisDataDir) / "SIDD_schema_V2.0.0_2020_06_02.xsd";
+            if (fs::exists(schemaFile1) || fs::exists(schemaFile2))
+            {
+                result.push_back(thisDataDir);
+            }
         }
 
-        // We will also allow pointing directly to a schema directory for a
-        // particular module (SICD or SIDD) to allow the CSM plugin unit tests
-        // to function properly.
-        const auto schemaFile1 =
-                fs::path(dataDir) / "SICD_schema_V0.5.0_2011_01_12.xsd";
-        const auto schemaFile2 =
-                fs::path(dataDir) / "SIDD_schema_V2.0.0_2020_06_02.xsd";
-        if (fs::exists(schemaFile1) || fs::exists(schemaFile2))
+        if (!result.empty())
         {
-            mSchemaDirs.resize(1);
-            mSchemaDirs[0] = dataDir;
+            mSchemaDirs = result;
             return;
         }
 
         throw csm::Error(csm::Error::SENSOR_MODEL_NOT_CONSTRUCTIBLE,
-                         "Schema directory '" + schemaDir.string() +
-                                 "' does not exist",
+                         "No schema directories found in '" + dataDir + "'",
                          "SIXSensorModel::setSchemaDir");
     }
 }
@@ -1152,7 +1485,7 @@ std::vector<double> SIXSensorModel::getCrossCovarianceMatrix(
             return returnVal;
         }
 
-        const size_t numGroups = getNumCorrelationParameterGroups();
+        const size_t numGroups = mProjection->getAdjustableParams().getNumGroups();
         const six::DateTime timeP1 = getReferenceDateAndTimeImpl();
         const six::DateTime timeP2 =
                 comparisonSIXModel.getReferenceDateAndTimeImpl();
@@ -1222,9 +1555,9 @@ std::vector<double> SIXSensorModel::getCrossCovarianceMatrix(
     return returnVal;
 }
 
-size_t SIXSensorModel::getCorrelationParameterGroup(size_t smParamIndex)
+size_t SIXSensorModel::getCorrelationParameterGroup(size_t smParamIndex) const
 {
-    return scene::AdjustableParams::group(
+    return mProjection->getAdjustableParams().group(
             static_cast<scene::AdjustableParams::ParamsEnum>(smParamIndex));
 }
 
@@ -1248,7 +1581,7 @@ double SIXSensorModel::getCorrelationCoefficient(size_t cpGroupIndex,
     }
     default:
         throw csm::Error(csm::Error::INDEX_OUT_OF_RANGE,
-                         "Invalid index in call in function call",
+                         FmtX("Invalid index %d in function call", cpGroupIndex),
                          "SIXSensorModel::getCorrelationCoefficient");
     }
 }
@@ -1293,55 +1626,143 @@ DataType SIXSensorModel::getDataType(const csm::Des& des)
 
 void SIXSensorModel::reinitialize(SIXSensorModelState& state)
 {
-    for (size_t idx = 0; idx < getNumSensorModelParameters(); idx++)
+    /*
+     * Set all parameter types to REAL if they represent actual APO values from
+     * the SICD/SIDD metadata, or NONE otherwise.  This plugin does not use the
+     * types for anything but callers can query and set them through other
+     * functions.  Values set in this loop only apply to first initializations
+     * from a SICD/SIDD file.  Reinitialization from a state string will trigger
+     * the override conditions below and the parameter types will be re-set from
+     * the state object.
+     */
+    bool haveAPOs = mProjection->getAdjustableParams().hasValues();
+
+    mProjection->populateUniformErrorModel();
+
+    for (size_t idx = 0; idx < state.MAX_NUM_PARAMS; idx++)
     {
-        mProjection->getAdjustableParams().mParams[idx] =
-                state.getAdjustableValue(idx);
-        mAdjustableTypes[idx] = state.getAdjustableType(idx);
+        mAdjustableTypes[idx] = csm::param::REAL;
     }
 
-    if (state.getOverrideSensorCovariance())
+    mMonoCompositeRg = 0.;
+    mMonoCompositeAz = 0.;
+
+    /*
+     * Prior versions of the state string were intended to be used with a
+     * different error propagation algorithm.  These versions put the sensor
+     * covariance values into the model parameter covariance matrix.
+     */
+    bool useCovarOverride = true;
+    if (state.getStateVersion() < 2 && state.getOverrideParameterCovariance())
     {
-        for (size_t idx1 = 0; idx1 < getNumSensorModelParameters(); idx1++)
+        // Older, non-versioned state strings are always monostatic
+        if (getNumParameters() != 7)
         {
-            for (size_t idx2 = 0; idx2 < getNumSensorModelParameters(); idx2++)
+            throw except::Exception("Non-versioned state string must be monostatic");
+        }
+
+        bool matching = true;
+        math::linear::MatrixMxN<7, 7> v1covar = getSensorCovarianceV1();
+        for (size_t idx1 = 0; idx1 < getNumParameters(); idx1++)
+        {
+            for (size_t idx2 = 0; idx2 < getNumParameters(); idx2++)
             {
-                mSensorCovariance(idx1, idx2) =
-                        state.getSensorCovariance(idx1, idx2);
+                matching &= (state.getParameterCovariance(idx1, idx2) == v1covar(idx1, idx2));
+            }
+        }
+
+        if (matching)
+        {
+            /*
+             * The state string contained unmodified covariance values.  We can
+             * update to this sensor model version by ignoring the covariance
+             * values in the state string and letting the model recompute the
+             * covariance values.
+             */
+            useCovarOverride = false;
+        }
+        else
+        {
+            throw except::Exception(
+                "Current CSM model version does not support loading older CSM "
+                "model versions with modified covariance values");
+        }
+    }
+
+    if (state.getOverrideParameters())
+    {
+        for (size_t idx = 0; idx < state.MAX_NUM_PARAMS; idx++)
+        {
+            // TODO: It would be nice to use setParameterValue but it has a
+            // range check on the index, and this loop resets every parameter
+            // value, even the unused ones
+            if (isMonostatic() && idx == MONO_COMPOSITE_RG)
+            {
+                mMonoCompositeRg = state.getAdjustableValue(idx);
+            }
+            else if (isMonostatic() && idx == MONO_COMPOSITE_AZ)
+            {
+                mMonoCompositeAz = state.getAdjustableValue(idx);
+            }
+            else
+            {
+                mProjection->getAdjustableParams().mParams[idx] =
+                        state.getAdjustableValue(idx);
+            }
+            mAdjustableTypes[idx] = state.getAdjustableType(idx);
+        }
+    }
+
+    if (useCovarOverride && state.getOverrideParameterCovariance())
+    {
+        for (size_t idx1 = 0; idx1 < getNumParameters(); idx1++)
+        {
+            for (size_t idx2 = 0; idx2 < getNumParameters(); idx2++)
+            {
+                setParameterCovariance(idx1, idx2, state.getParameterCovariance(idx1, idx2));
             }
         }
     }
-    else
-    {
-        // NOTE: See member variable definition in header for why we're doing
-        // this
-        mSensorCovariance = mProjection->getErrorCovariance(
-                mGeometry->getReferencePosition());
+}
 
-        // If no covariance matrix is available due to lack of error statistics,
-        // or if any diagonal values are 0, use nominal values.  This will allow
-        // the adjustable parameters to still be set and used.
-        if (mSensorCovariance[0][0] <= 0.0)
-            mSensorCovariance[0][0] = 10.0;
+math::linear::MatrixMxN<7, 7> SIXSensorModel::getSensorCovarianceV1()
+{
+    /*
+     * This function returns the sensor covariance matrix that a prior version
+     * of the CSM plugin would have returned.  It is used for determining if a
+     * state string contains an unmodified covariance matrix and hence can be
+     * migrated to the current version successfully.
+     */
 
-        if (mSensorCovariance[1][1] <= 0.0)
-            mSensorCovariance[1][1] = 10.0;
+    auto* monoProj = dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
+    math::linear::MatrixMxN<7, 7> sensorCovariance =
+            monoProj->getErrorCovariance(mGeometry->getReferencePosition());
 
-        if (mSensorCovariance[2][2] <= 0.0)
-            mSensorCovariance[2][2] = 10.0;
+    // If no covariance matrix is available due to lack of error statistics,
+    // or if any diagonal values are 0, use nominal values.  This will allow
+    // the adjustable parameters to still be set and used.
+    if (sensorCovariance[0][0] <= 0.0)
+        sensorCovariance[0][0] = 10.0;
 
-        if (mSensorCovariance[3][3] <= 0.0)
-            mSensorCovariance[3][3] = 0.1;
+    if (sensorCovariance[1][1] <= 0.0)
+        sensorCovariance[1][1] = 10.0;
 
-        if (mSensorCovariance[4][4] <= 0.0)
-            mSensorCovariance[4][4] = 0.1;
+    if (sensorCovariance[2][2] <= 0.0)
+        sensorCovariance[2][2] = 10.0;
 
-        if (mSensorCovariance[5][5] <= 0.0)
-            mSensorCovariance[5][5] = 0.1;
+    if (sensorCovariance[3][3] <= 0.0)
+        sensorCovariance[3][3] = 0.1;
 
-        if (mSensorCovariance[6][6] <= 0.0)
-            mSensorCovariance[6][6] = 0.1;
-    }
+    if (sensorCovariance[4][4] <= 0.0)
+        sensorCovariance[4][4] = 0.1;
+
+    if (sensorCovariance[5][5] <= 0.0)
+        sensorCovariance[5][5] = 0.1;
+
+    if (sensorCovariance[6][6] <= 0.0)
+        sensorCovariance[6][6] = 0.1;
+
+    return sensorCovariance;
 }
 }
 }

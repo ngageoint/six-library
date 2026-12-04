@@ -2,7 +2,7 @@
  * This file is part of scene-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * scene-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -34,18 +34,47 @@ struct SIX_SCENE_API Errors
 {
     Errors() = default;
 
-    void clear();
+    // Unmodeled error for both monostatic and bistatic
+    math::linear::MatrixMxN<2, 2> mUnmodeledErrorCovar = 0.0;
 
+    // Monostatic error covariances (Vol 1. Table 3-12 pg 62)
     FrameType mFrameType = FrameType::RIC_ECF;
     math::linear::MatrixMxN<7, 7> mSensorErrorCovar = 0.0;
-    math::linear::MatrixMxN<2, 2> mUnmodeledErrorCovar = 0.0;
     math::linear::MatrixMxN<2, 2> mIonoErrorCovar = 0.0;
     math::linear::MatrixMxN<1, 1> mTropoErrorCovar = 0.0;
+    math::linear::MatrixMxN<2, 2> mCompositeErrorCovar = 0.0;
+    double mVarClkSF = 0.0;
+
+    // Monostatic APO error covariances
+    math::linear::MatrixMxN<8, 8> mApoErrorCovar = 0.0;
+    math::linear::MatrixMxN<2, 2> mCompositeApoErrorCovar = 0.0;
+
+    // Monostatic time/frequency decorrelation parameters (Vol 1 Table 3-12 pg 63)
     double mPositionCorrCoefZero = 0.0;
     double mPositionDecorrRate = 0.0;
     double mRangeCorrCoefZero = 0.0;
     double mRangeDecorrRate = 0.0;
-    double mClkSF = 0.0;
+
+    // Bistatic error covariances (Vol 1. Table 3-12 pg 65)
+    FrameType mTxFrameType = FrameType::RIC_ECF;
+    FrameType mRcvFrameType = FrameType::RIC_ECF;
+    math::linear::MatrixMxN<16, 16> mBistaticSensorErrorCovar = 0.0;
+    math::linear::MatrixMxN<2, 2> mBistaticAtmosphericErrorCovar = 0.0;
+    math::linear::MatrixMxN<2, 2> mBistaticCompositeErrorCovar = 0.0;
+
+    // Bistatic APO error covariances
+    math::linear::MatrixMxN<16, 16> mBistaticApoErrorCovar = 0.0;
+    math::linear::MatrixMxN<2, 2> mBistaticCompositeApoErrorCovar = 0.0;
+
+    // Bistatic time/frequency decorrelation parameters (Vol 1 Table 3-12 pg 66)
+    double mTxTimeCorrCoefZero = 0.0;
+    double mTxTimeDecorrRate = 0.0;
+    double mTxClockFreqCorrCoefZero = 0.0;
+    double mTxClockFreqDecorrRate = 0.0;
+    double mRcvTimeCorrCoefZero = 0.0;
+    double mRcvTimeDecorrRate = 0.0;
+    double mRcvClockFreqCorrCoefZero = 0.0;
+    double mRcvClockFreqDecorrRate = 0.0;
 };
 }
 

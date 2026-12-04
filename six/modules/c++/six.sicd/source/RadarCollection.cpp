@@ -2,7 +2,7 @@
  * This file is part of six.sicd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sicd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -315,7 +315,8 @@ bool Segment::operator==(const Segment& rhs) const
         startSample == rhs.startSample &&
         endLine == rhs.endLine &&
         endSample == rhs.endSample &&
-        identifier == rhs.identifier);
+        identifier == rhs.identifier &&
+        segmentPolygon == rhs.segmentPolygon);
 }
 
 Segment* Segment::clone() const
@@ -406,6 +407,11 @@ void AreaPlane::rotateCCW()
     }
     referencePoint.rowCol = rotatePixel(yDirection->elements, referencePoint.rowCol);
 
+    for (auto& vertex : polygon)
+    {
+        vertex = rotatePixel(yDirection->elements, vertex);
+    }
+
     std::swap(yDirection->elements, xDirection->elements);
     std::swap(yDirection->spacing, xDirection->spacing);
     std::swap(yDirection->unitVector, xDirection->unitVector);
@@ -428,8 +434,13 @@ void Segment::rotateCCW(size_t numColumns)
      *                    |  |
      *                    !--
      */
-   
+
     const auto numColumns_ = gsl::narrow<int64_t>(numColumns);
+
+    for (auto& vertex : segmentPolygon)
+    {
+        vertex = rotatePixel(numColumns_, vertex);
+    }
     const six::RowColDouble start(types::RowCol<int64_t>(numColumns_ - 1 - endSample, startLine));
     const six::RowColDouble end(types::RowCol<int64_t>(numColumns_ - 1 - startSample, endLine));
     startLine = gsl::narrow_cast<int>(start.row);
@@ -477,7 +488,9 @@ double RadarCollection::waveformMax() const
     double derivedMax = -std::numeric_limits<double>::infinity();
     for (size_t ii = 0; ii < waveform.size(); ++ii)
     {
-        if (waveform[ii].get() != nullptr)
+        if (waveform[ii].get() != nullptr &&
+            Init::isDefined(waveform[ii]->txFrequencyStart) &&
+            Init::isDefined(waveform[ii]->txRFBandwidth))
         {
             derivedMax = std::max(derivedMax,
                 waveform[ii]->txFrequencyStart +
@@ -492,7 +505,8 @@ double RadarCollection::waveformMin() const
     double derivedMin = std::numeric_limits<double>::infinity();
     for (size_t ii = 0; ii < waveform.size(); ++ii)
     {
-        if (waveform[ii].get() != nullptr)
+        if (waveform[ii].get() != nullptr &&
+            Init::isDefined(waveform[ii]->txFrequencyStart))
         {
             derivedMin = std::min(derivedMin,
                 waveform[ii]->txFrequencyStart);

@@ -2,7 +2,7 @@
  * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2020, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -32,7 +32,7 @@
 
 // prefer SIX_DEFAULT_SCHEMA_PATH, existing scripts use DEFAULT_SCHEMA_PATH
 #if defined(DEFAULT_SCHEMA_PATH) && !defined(SIX_DEFAULT_SCHEMA_PATH)
-#define SIX_DEFAULT_SCHEMA_PATH DEFAULT_SCHEMA_PATH 
+#define SIX_DEFAULT_SCHEMA_PATH DEFAULT_SCHEMA_PATH
 #endif
 #ifndef SIX_DEFAULT_SCHEMA_PATH
 // Don't want to set a dummy schema path to a directory that exists as that causes
@@ -119,7 +119,7 @@ TEST_CASE(dataTypeToString)
 TEST_CASE(testXmlLiteAttributeClass)
 {
     six::XmlLite xmlLite(xml::lite::Uri("urn:example.com"), true /*addClassAttributes*/);
-    auto root = xmlLite.newElement("root", nullptr /*prnt*/);
+    std::unique_ptr<xml::lite::Element> root(xmlLite.newElement("root", nullptr /*prnt*/));
 
     {
         auto& e = xmlLite.createDouble("double", 3.14, *root);

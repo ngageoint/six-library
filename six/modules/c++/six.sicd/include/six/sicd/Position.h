@@ -2,7 +2,7 @@
  * This file is part of six.sicd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sicd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -52,7 +52,7 @@ struct SIX_SICD_API RcvAPC
     }
 
     std::vector<PolyXYZ> rcvAPCPolys;
-    
+
     //! Equality operator
     bool operator==(const RcvAPC& rhs) const
     {
@@ -63,6 +63,8 @@ struct SIX_SICD_API RcvAPC
     {
         return !(*this == rhs);
     }
+
+    PolyXYZ getCentroidPoly() const;
 };
 
 /*!
@@ -98,7 +100,7 @@ struct SIX_SICD_API Position
      *
      */
     mem::ScopedCopyablePtr<RcvAPC> rcvAPC;
-    
+
     //!  Constructor
     Position();
 

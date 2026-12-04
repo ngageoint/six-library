@@ -2,7 +2,7 @@
  * This file is part of the CSM SICD Plugin
  * =========================================================================
  *
- * (C) Copyright 2004 - 2025, Arka Group, L.P.
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * The CSM SICD Plugin is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -47,7 +47,6 @@ namespace CSM
 class SIDDPolySensorModel : public SIDDSensorModel
 {
 public:
-    static const csm::Version VERSION;
     static const char NAME[];
 
     /**
@@ -71,13 +70,6 @@ public:
                         const std::string& dataDir);
 
 public:  // Model methods
-    /*
-     * Returns the version of the sensor model
-     *
-     * \return The version of the sensor model
-     */
-    csm::Version getVersion() const override;
-
     /**
      * Returns a string indicating the name of the sensor model.
      *
@@ -92,6 +84,18 @@ public:  // Model methods
      * \return String that contains the pedigree information
      */
     std::string getPedigree() const override;
+
+public: // GeometricModel methods
+    /**
+     * Returns the number of adjustable parameters
+     *
+     * \return The number of adjustable parameters
+     */
+    int getNumParameters() const override
+    {
+        // Disable APOs for poly sensor model
+        return 0;
+    }
 
 public:  // RasterGM methods
     double getImageTime(const csm::ImageCoord& imagePt) const override;

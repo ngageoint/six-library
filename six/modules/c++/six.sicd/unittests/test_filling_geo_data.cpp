@@ -1,24 +1,24 @@
 /* =========================================================================
-* This file is part of six.sicd-c++
-* =========================================================================
-*
-* (C) Copyright 2004 - 2016, MDA Information Systems LLC
-*
-* six.sicd-c++ is free software; you can redistribute it and/or modify
-* it under the terms of the GNU Lesser General Public License as published by
-* the Free Software Foundation; either version 3 of the License, or
-* (at your option) any later version.
-*
-* This program is distributed in the hope that it will be useful,
-* but WITHOUT ANY WARRANTY; without even the implied warranty of
-* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-* GNU Lesser General Public License for more details.
-*
-* You should have received a copy of the GNU Lesser General Public
-* License along with this program; If not,
-* see <http://www.gnu.org/licenses/>.
-*
-*/
+ * This file is part of six.sicd-c++
+ * =========================================================================
+ *
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
+ *
+ * six.sicd-c++ is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this program; If not,
+ * see <http://www.gnu.org/licenses/>.
+ *
+ */
 
 #include <import/six/sicd.h>
 #include <scene/ProjectionModel.h>
@@ -48,7 +48,7 @@ TEST_CASE(fillValidData)
     six::PolyXYZ arpPoly(1);
     six::Poly2D timeCOAPoly(1, 1);
 
-    scene::PlaneProjectionModel model(scpcoa.slantPlaneNormal(geoData.scp.ecf),
+    scene::monostatic::PlaneProjectionModel model(scpcoa.slantPlaneNormal(geoData.scp.ecf),
             grid.row->unitVector, grid.col->unitVector,
             geoData.scp.ecf, arpPoly, timeCOAPoly,
             scpcoa.look(geoData.scp.ecf));
@@ -87,7 +87,7 @@ TEST_CASE(ecfFromLlh)
 
     // This data doesn't matter; just need the object to pass to the function
     six::sicd::ImageData imageData;
-    scene::PlaneProjectionModel model(six::Vector3({0, 0, 0}),
+    scene::monostatic::PlaneProjectionModel model(six::Vector3({0, 0, 0}),
                                       six::Vector3({0, 0, 0}),
                                       six::Vector3({0, 0, 0}),
                                       six::Vector3({0, 0, 0}),

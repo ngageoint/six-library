@@ -2,7 +2,7 @@
  * This file is part of six.sicd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sicd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -75,15 +75,31 @@ ComplexXMLControl::getParser(const std::string& strVersion) const
     std::vector<std::string> versionParts;
     splitVersion(strVersion, versionParts);
 
-    if (versionParts.size() != 3)
-    {
-        throw except::Exception(
-            Ctxt("Unsupported SICD Version: " + strVersion));
-    }
-
     const std::string& majorVersion(versionParts.at(0));
     const std::string& minorVersion(versionParts.at(1));
-    const std::string& patchVersion(versionParts.at(2));
+    std::string patchVersion;
+
+    if (majorVersion == "1" && minorVersion == "5")
+    {
+        // Starting with version 1.5, all versions have only two components
+        if (versionParts.size() > 2)
+        {
+            throw except::Exception(
+                Ctxt("Unsupported SICD Version: " + strVersion));
+        }
+        // Leave patchVersion as an empty string
+    }
+    else
+    {
+        if (versionParts.size() != 3)
+        {
+            // All older versions require a third component
+            throw except::Exception(
+                Ctxt("Unsupported SICD Version: " + strVersion));
+        }
+        patchVersion = versionParts.at(2);
+    }
+
 
     // six.sicd only currently supports --
     //   SICD 0.4.0
@@ -95,6 +111,8 @@ ComplexXMLControl::getParser(const std::string& strVersion) const
     //   SICD 1.2.0
     //   SICD 1.2.1
     //   SICD 1.3.0
+    //   SICD 1.4.0
+    //   SICD 1.5
     if (majorVersion == "0")
     {
         if (minorVersion == "4")
@@ -149,6 +167,16 @@ ComplexXMLControl::getParser(const std::string& strVersion) const
         else if (minorVersion == "3" && patchVersion == "0")
         {
             // polarization and UnmodeledError
+            parser.reset(new ComplexXMLParser101(strVersion, mLog));
+        }
+        else if (minorVersion == "4" && patchVersion == "0")
+        {
+            // ISM sentinel, bistatic support (SCPCOA, ErrorStatistics, etc.)
+            parser.reset(new ComplexXMLParser101(strVersion, mLog));
+        }
+        else if (minorVersion == "5")
+        {
+            // reduced GeoInfo restrictions, polygons in Area.Plane
             parser.reset(new ComplexXMLParser101(strVersion, mLog));
         }
     }

@@ -2,7 +2,7 @@
  * This file is part of six.sicd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sicd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -25,6 +25,7 @@
 #include "six/sicd/Position.h"
 #include "six/sicd/SCPCOA.h"
 #include "six/sicd/Utilities.h"
+#include "scene/BistaticSceneGeometry.h"
 
 using namespace six;
 using namespace six::sicd;
@@ -32,6 +33,7 @@ using namespace six::sicd;
 const char SCPCOA::SCPCOA_INCONSISTENT_STR[] =
         "SCPCOA fields not consistent with other SICD metadata.";
 const double SCPCOA::SCPCOA_TOL = 1e-2;
+
 
 SCPCOA::SCPCOA() :
     scpTime(Init::undefined<double>()),
@@ -47,26 +49,28 @@ SCPCOA::SCPCOA() :
     twistAngle(Init::undefined<double>()),
     slopeAngle(Init::undefined<double>()),
     azimAngle(Init::undefined<double>()),
-    layoverAngle(Init::undefined<double>())
+    layoverAngle(Init::undefined<double>()),
+    bistatic(std::optional<BistaticSCPCOA>{})
 {
 }
 
 bool SCPCOA::operator==(const SCPCOA& rhs) const
 {
     return (scpTime == rhs.scpTime &&
-        arpPos == rhs.arpPos &&
-        arpVel == rhs.arpVel &&
-        arpAcc == rhs.arpAcc &&
-        sideOfTrack == rhs.sideOfTrack &&
-        slantRange == rhs.slantRange &&
-        groundRange == rhs.groundRange &&
-        dopplerConeAngle == rhs.dopplerConeAngle &&
-        grazeAngle == rhs.grazeAngle &&
-        incidenceAngle == rhs.incidenceAngle &&
-        twistAngle == rhs.twistAngle &&
-        slopeAngle == rhs.slopeAngle &&
-        azimAngle == rhs.azimAngle &&
-        layoverAngle == rhs.layoverAngle);
+            arpPos == rhs.arpPos &&
+            arpVel == rhs.arpVel &&
+            arpAcc == rhs.arpAcc &&
+            sideOfTrack == rhs.sideOfTrack &&
+            slantRange == rhs.slantRange &&
+            groundRange == rhs.groundRange &&
+            dopplerConeAngle == rhs.dopplerConeAngle &&
+            grazeAngle == rhs.grazeAngle &&
+            incidenceAngle == rhs.incidenceAngle &&
+            twistAngle == rhs.twistAngle &&
+            slopeAngle == rhs.slopeAngle &&
+            azimAngle == rhs.azimAngle &&
+            layoverAngle == rhs.layoverAngle &&
+            bistatic == rhs.bistatic);
 }
 
 double SCPCOA::derivedSCPTime(const Grid& grid) const
@@ -267,6 +271,80 @@ bool SCPCOA::validate(const GeoData& geoData,
             "azimAngle", log) && valid;
     valid = compareFields(layoverAngle, geometry.getETPLayoverAngle(),
             "layoverAngle", log) && valid;
+
+    if (bistatic)
+    {
+        const scene::BistaticSceneGeometry bistaticGeometry(
+                bistatic->txPlatform.pos, bistatic->txPlatform.vel,
+                bistatic->rcvPlatform.pos, bistatic->rcvPlatform.vel,
+                scp);
+
+        valid = compareFields(bistatic->bistaticAng, bistaticGeometry.getBistaticAngle(),
+                "bistatic.bistaticAng", log) && valid;
+        valid = compareFields(bistatic->bistaticAngRate, bistaticGeometry.getBistaticAngleRate(),
+                "bistatic.bistaticAngRate", log) && valid;
+
+        // TxPlatform fields
+        valid = compareFields(bistatic->txPlatform.sideOfTrack,
+                bistaticGeometry.getSideOfTrack(scene::BistaticSceneGeometry::TRANSMIT),
+                "bistatic.txPlatform.sideOfTrack", log) && valid;
+
+        valid = compareFields(bistatic->txPlatform.slantRange,
+                bistaticGeometry.getSlantRange(scene::BistaticSceneGeometry::TRANSMIT),
+                "bistatic.txPlatform.slantRange", log) && valid;
+
+        valid = compareFields(bistatic->txPlatform.groundRange,
+                bistaticGeometry.getGroundRange(scene::BistaticSceneGeometry::TRANSMIT),
+                "bistatic.txPlatform.groundRange", log) && valid;
+
+        valid = compareFields(bistatic->txPlatform.dopplerConeAngle,
+                bistaticGeometry.getDopplerConeAngle(scene::BistaticSceneGeometry::TRANSMIT),
+                "bistatic.txPlatform.dopplerConeAngle", log) && valid;
+
+        valid = compareFields(bistatic->txPlatform.grazeAngle,
+                bistaticGeometry.getGrazeAngle(scene::BistaticSceneGeometry::TRANSMIT),
+                "bistatic.txPlatform.grazeAngle", log) && valid;
+
+        valid = compareFields(bistatic->txPlatform.incidenceAngle,
+                bistaticGeometry.getIncidenceAngle(scene::BistaticSceneGeometry::TRANSMIT),
+                "bistatic.txPlatform.incidenceAngle", log) && valid;
+
+        valid = compareFields(bistatic->txPlatform.azimAng,
+                bistaticGeometry.getAzimuthAngle(scene::BistaticSceneGeometry::TRANSMIT),
+                "bistatic.txPlatform.azimAng", log) && valid;
+
+        // RcvPlatform fields
+        valid = compareFields(bistatic->rcvPlatform.sideOfTrack,
+                bistaticGeometry.getSideOfTrack(scene::BistaticSceneGeometry::RECEIVE),
+                "bistatic.rcvPlatform.sideOfTrack", log) && valid;
+
+        valid = compareFields(bistatic->rcvPlatform.slantRange,
+                bistaticGeometry.getSlantRange(scene::BistaticSceneGeometry::RECEIVE),
+                "bistatic.rcvPlatform.slantRange", log) && valid;
+
+        valid = compareFields(bistatic->rcvPlatform.groundRange,
+                bistaticGeometry.getGroundRange(scene::BistaticSceneGeometry::RECEIVE),
+                "bistatic.rcvPlatform.groundRange", log) && valid;
+
+        valid = compareFields(bistatic->rcvPlatform.dopplerConeAngle,
+                bistaticGeometry.getDopplerConeAngle(scene::BistaticSceneGeometry::RECEIVE),
+                "bistatic.rcvPlatform.dopplerConeAngle", log) && valid;
+
+        valid = compareFields(bistatic->rcvPlatform.grazeAngle,
+                bistaticGeometry.getGrazeAngle(scene::BistaticSceneGeometry::RECEIVE),
+                "bistatic.rcvPlatform.grazeAngle", log) && valid;
+
+        valid = compareFields(bistatic->rcvPlatform.incidenceAngle,
+                bistaticGeometry.getIncidenceAngle(scene::BistaticSceneGeometry::RECEIVE),
+                "bistatic.rcvPlatform.incidenceAngle", log) && valid;
+
+        valid = compareFields(bistatic->rcvPlatform.azimAng,
+                bistaticGeometry.getAzimuthAngle(scene::BistaticSceneGeometry::RECEIVE),
+                "bistatic.rcvPlatform.azimAng", log) && valid;
+    }
+
+    // TODO: additional validations for optional bistatic block fields
+
     return valid;
 }
 

@@ -2,7 +2,7 @@
  * This file is part of cphd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2019, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * cphd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -87,22 +87,22 @@ struct SIX_CPHD_API CPHDReader final
     //! Get parameter functions
     size_t getNumChannels() const
     {
-        return mMetadata.data.getNumChannels();
+        return mMetadata->data.getNumChannels();
     }
     //! 0-based channel number
     size_t getNumVectors(size_t channel) const
     {
-        return mMetadata.data.getNumVectors(channel);
+        return mMetadata->data.getNumVectors(channel);
     }
     //! 0-based channel number
     size_t getNumSamples(size_t channel) const
     {
-        return mMetadata.data.getNumSamples(channel);
+        return mMetadata->data.getNumSamples(channel);
     }
     //! returns total per complex sample (2, 4, or 8)
     size_t getNumBytesPerSample() const
     {
-        return mMetadata.data.getNumBytesPerSample();
+        return mMetadata->data.getNumBytesPerSample();
     }
 
     /*
@@ -128,7 +128,7 @@ struct SIX_CPHD_API CPHDReader final
     //! Get metadata object
     const Metadata& getMetadata() const
     {
-        return mMetadata;
+        return *mMetadata;
     }
     //! Get per vector parameters
     const PVPBlock& getPVPBlock() const
@@ -151,7 +151,7 @@ private:
     //! New cphd file header
     FileHeader mFileHeader;
     //! Metadata read in from CPHD file
-    Metadata mMetadata;
+    std::unique_ptr<Metadata> mMetadata;
     //! Support Block book-keeping info read in from CPHD file
     std::unique_ptr<SupportBlock> mSupportBlock;
     //! Per Vector Parameter info read in from CPHD file

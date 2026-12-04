@@ -2,7 +2,7 @@
  * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2025, Arka Group, L.P.
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -86,6 +86,46 @@ void getSensorCovariance(const six::PosVelError& error,
         assign(sensorCovar, 2, 4, error.p3 * error.v2 * corrCoefs.p3v2);
         assign(sensorCovar, 2, 5, error.p3 * error.v3 * corrCoefs.p3v3);
     }
+}
+
+// (Table 3-12 Vol 1. pg 65)
+void getBistaticSensorCovariance(const six::BistaticPosVelError& posVelError,
+                                  const six::BistaticRadarSensor& radarSensor,
+                                  math::linear::MatrixMxN<16, 16>& sensorCovar)
+{
+    sensorCovar = math::linear::MatrixMxN<16, 16>();
+
+    // Map Transmit Position/Velocity Covariance (6x6 block)
+    // TxAPC position & velocity error covariance matrix.
+    sensorCovar.addInPlace(posVelError.txPVCov, 0, 0);
+
+    // RcvAPC position & velocity error covariance matrix.
+    sensorCovar.addInPlace(posVelError.rcvPVCov, 8, 8);
+
+    // Tx PV error/ Rcv PV error cross covariance matrix.
+    sensorCovar.addInPlace(posVelError.txRcvPVXCov, 0, 8);
+    sensorCovar.addInPlace(posVelError.txRcvPVXCov.transpose(), 8, 0); // symmetric matrix
+
+    // Transmit & receive timing error covariance matrix.
+    for (int i1 = 0; i1 < 2; i1++)
+    {
+        for (int i2 = 0; i2 < 2; i2++)
+        {
+            sensorCovar(6 + i1, 6 + i2) = radarSensor.txRcvTimeFreq(i1, i2);
+            sensorCovar(14 + i1, 14 + i2) = radarSensor.txRcvTimeFreq(2 + i1, 2 + i2);
+            sensorCovar(6 + i1, 14 + i2) = radarSensor.txRcvTimeFreq(i1, 2 + i2);
+            sensorCovar(14 + i1, 6 + i2) = radarSensor.txRcvTimeFreq(2 + i1, i2);
+        }
+    }
+}
+
+math::linear::MatrixMxN<2, 2> stdToCovMat(double std1, double std2, double corrCoef)
+{
+    math::linear::MatrixMxN<2, 2> cov;
+    cov(0, 0) = math::square(std1);
+    cov(1, 1) = math::square(std2);
+    cov(0, 1) = cov(1, 0) = corrCoef * std1 * std2;
+    return cov;
 }
 }
 
@@ -747,10 +787,10 @@ std::string six::findSchemaPath(const std::string& progname)
 }
 
 void six::getErrors(const ErrorStatistics* errorStats,
-                    const types::RgAz<double>& /*sampleSpacing*/,
+                    double grazeAngDeg,
                     scene::Errors& errors)
 {
-    errors.clear();
+    errors = scene::Errors();
 
     if (errorStats)
     {
@@ -773,7 +813,7 @@ void six::getErrors(const ErrorStatistics* errorStats,
                 rangeBias = value(radarSensor.rangeBias);
                 if (has_value(radarSensor.clockFreqSF))
                 {
-                    errors.mClkSF =
+                    errors.mVarClkSF =
                             math::square(value(radarSensor.clockFreqSF));
                 }
             }
@@ -798,61 +838,138 @@ void six::getErrors(const ErrorStatistics* errorStats,
             if (components->ionoError)
             {
                 const six::IonoError& ionoError(*components->ionoError);
+                double range = 0.;
+                double rangeRate = 0.;
+                double cc = 0.;
+
                 if (has_value(ionoError.ionoRangeVertical))
                 {
-                    errors.mIonoErrorCovar(0, 0) =
-                        math::square(value(ionoError.ionoRangeVertical));
+                    range = value(ionoError.ionoRangeVertical);
                 }
                 if (has_value(ionoError.ionoRangeRateVertical))
                 {
-                    errors.mIonoErrorCovar(1, 1) =
-                        math::square(value(ionoError.ionoRangeRateVertical));
+                    rangeRate = value(ionoError.ionoRangeRateVertical);
                 }
-                if (has_value(ionoError.ionoRangeVertical) && has_value(ionoError.ionoRangeRateVertical))
+                if (has_value(ionoError.ionoRgRgRateCC))
                 {
-                    errors.mIonoErrorCovar(0, 1) = errors.mIonoErrorCovar(1, 0) =
-                        value(ionoError.ionoRangeVertical) *
-                        value(ionoError.ionoRangeRateVertical) *
-                        value(ionoError.ionoRgRgRateCC);
+                    cc = value(ionoError.ionoRgRgRateCC);
                 }
+                errors.mIonoErrorCovar = stdToCovMat(range, rangeRate, cc) /
+                                math::square(sin(grazeAngDeg * math::Constants::DEGREES_TO_RADIANS));
             }
 
             if (components->tropoError)
             {
-                errors.mTropoErrorCovar(0, 0) = math::square(
-                        value(components->tropoError->tropoRangeVertical));
+                double tropoStd = 0.;
+                if (has_value(components->tropoError->tropoRangeSlant))
+                {
+                    tropoStd = value(components->tropoError->tropoRangeSlant);
+                }
+                else if (has_value(components->tropoError->tropoRangeVertical))
+                {
+                    tropoStd = value(components->tropoError->tropoRangeVertical) /
+                                    sin(grazeAngDeg * math::Constants::DEGREES_TO_RADIANS);
+                }
+                errors.mTropoErrorCovar(0, 0) = math::square(tropoStd);
             }
         }
 
+        // 12.4.2 APOs Not Applied w/ Component Statistics (Vol 3. pg 144)
+        else if (const auto bistaticComponents = errorStats->bistaticComponents.get())
+        {
+            // If bistaticComponents exists, the sub-fields are required. No if-statements needed
+
+            // (Table 3-12 Vol 1. pg 65)
+            // Position & Velocity Error statistics for transmit and receive platforms.
+            const auto& posVelError = bistaticComponents->posVelError;
+            errors.mTxFrameType = posVelError.txFrame;
+            errors.mRcvFrameType = posVelError.rcvFrame;
+
+            const auto& radarSensor = bistaticComponents->radarSensor;
+
+            getBistaticSensorCovariance(posVelError,
+                                        radarSensor,
+                                        errors.mBistaticSensorErrorCovar);
+
+
+            // Handle optional decorrelation parameters if target fields exist:
+            if (radarSensor.txRcvTimeFreqDecorr.get())
+            {
+                const auto& decorr = *radarSensor.txRcvTimeFreqDecorr;
+                errors.mTxTimeCorrCoefZero = decorr.txTimeDecorr.corrCoefZero;
+                errors.mTxTimeDecorrRate = decorr.txTimeDecorr.decorrRate;
+                errors.mTxClockFreqCorrCoefZero = decorr.txClockFreqDecorr.corrCoefZero;
+                errors.mTxClockFreqDecorrRate = decorr.txClockFreqDecorr.decorrRate;
+                errors.mRcvTimeCorrCoefZero = decorr.rcvTimeDecorr.corrCoefZero;
+                errors.mRcvTimeDecorrRate = decorr.rcvTimeDecorr.decorrRate;
+                errors.mRcvClockFreqCorrCoefZero = decorr.rcvClockFreqDecorr.corrCoefZero;
+                errors.mRcvClockFreqDecorrRate = decorr.rcvClockFreqDecorr.decorrRate;
+            }
+
+            // (Table 3-12 Vol 1. pg 67)
+            // Atmospheric delay compensation error statistics. For spaceborne sensors,
+            // the atmospheric delay estimate includes the tropospheric delay
+            // and the ionospheric delay estimates.
+            const auto& atmos = bistaticComponents->atmosphericError;
+            errors.mBistaticAtmosphericErrorCovar = stdToCovMat(atmos.rcvSCP, atmos.txSCP, atmos.txRcvCC);
+        }
+
+        // Composite projection error statistics for the Scene Center Point for a Monostatic image.
+        // Errors in the SCP COA slant plane. (Table 3-12 Vol 1. pg 61)
         if (const auto compositeSCP = errorStats->compositeSCP.get())
         {
             if (compositeSCP->scpType == CompositeSCP::RG_AZ)
             {
-                const types::RgAz<double> composite(compositeSCP->xErr, compositeSCP->yErr);
-                const double corr = compositeSCP->xyErr;
-
-                auto& unmodeledErrorCovar = errors.mUnmodeledErrorCovar;
-                unmodeledErrorCovar(0, 0) = math::square(composite.rg);
-                unmodeledErrorCovar(1, 1) = math::square(composite.az);
-                unmodeledErrorCovar(0, 1) = unmodeledErrorCovar(1, 0) = corr * (composite.rg * composite.az);
+                errors.mCompositeErrorCovar = stdToCovMat(compositeSCP->xErr, compositeSCP->yErr, compositeSCP->xyErr);
             }
         }
-        else if (has_value(errorStats->unmodeled))
+
+        // Composite projection error statistics for the SCP for a Bistatic image. (Table 3-12 Vol 1. pg 61)
+        if (const auto bistaticCompositeSCP = errorStats->bistaticCompositeSCP.get())
+        {
+            const auto& bSCP = *bistaticCompositeSCP;
+            errors.mBistaticCompositeErrorCovar = stdToCovMat(bSCP.rAvg, bSCP.rdotAvg, bSCP.rAvgRdotAvg);
+        }
+
+        // When APOs are applied, grab their covariance.
+        if (errorStats->adjustableParameterOffsets)
+        {
+            const auto& apos = *errorStats->adjustableParameterOffsets;
+            if (apos.apoError)
+            {
+                // apos.apoError holds the raw 8x8 matrix (C_APOM in sarkit)
+                errors.mApoErrorCovar = *apos.apoError;
+            }
+            // Grab the composite APO stats
+            if (apos.compositeSCP)
+            {
+                // C_SCPAPO_RGAZ
+                const auto& SCP = *apos.compositeSCP;
+                errors.mCompositeApoErrorCovar = stdToCovMat(SCP.xErr, SCP.yErr, SCP.xyErr);
+            }
+        }
+        if (errorStats->bistaticAdjustableParameterOffsets)
+        {
+            const auto& biAPOs = *errorStats->bistaticAdjustableParameterOffsets;
+            if (biAPOs.apoError)
+            {
+                // biAPOs.apoError holds the raw 16x16 matrix (C_APOXR in sarkit)
+                errors.mBistaticApoErrorCovar = *biAPOs.apoError;
+            }
+            // Grab the composite bistatic APO stats
+            if (biAPOs.bistaticCompositeSCP)
+            {
+                // C_SCPAPO_RRdot
+                const auto& bSCP = *biAPOs.bistaticCompositeSCP;
+                errors.mBistaticCompositeApoErrorCovar = stdToCovMat(bSCP.rAvg, bSCP.rdotAvg, bSCP.rAvgRdotAvg);
+            }
+        }
+
+        if (has_value(errorStats->unmodeled))
         {
             const auto& unmodeled = value(errorStats->unmodeled);
 
-            auto& unmodeledErrorCovar = errors.mUnmodeledErrorCovar;
-            auto&& Xrow = unmodeled.Xrow;
-            auto&& Ycol = unmodeled.Ycol;
-            auto&& XrowYcol = unmodeled.XrowYcol;
-
-            // From Bill: Here is the mapping from the UnmodeledError to the 2x2
-            // covariance matrix:
-            //    [0][0] = Xrow*Xrow; [1][1] = Ycol*Ycol;
-            //    [1][0] = [0][1] = XrowYcol * Xrow * Ycol
-            unmodeledErrorCovar(0, 0) = math::square(Xrow);
-            unmodeledErrorCovar(1, 1) = math::square(Ycol);
-            unmodeledErrorCovar(0, 1) = unmodeledErrorCovar(1, 0) = XrowYcol * Xrow * Ycol;
+            errors.mUnmodeledErrorCovar = stdToCovMat(unmodeled.Xrow, unmodeled.Ycol, unmodeled.XrowYcol);
         }
     }
 }
@@ -863,6 +980,7 @@ static bool is_six_root(const std::filesystem::path& dir)
     const auto six_sln = dir / "six.sln";
     return is_directory(six) && is_regular_file(six_sln);
 }
+
 std::filesystem::path six::testing::findRootDir(const std::filesystem::path& dir)
 {
     // <dir>/six.sln

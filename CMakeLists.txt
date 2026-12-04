@@ -18,7 +18,7 @@ if (${CMAKE_PROJECT_NAME} STREQUAL six-library)
         include(CheckCXXCompilerFlag)
         check_cxx_compiler_flag("-Wc++2a-compat" HAS_CPP20_FLAG)
         if (HAS_CPP20_FLAG)
-            add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-Wno-error=c++2a-compat>")
+            add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-Wno-c++2a-compat>")
         endif()
 
         check_cxx_compiler_flag("-Wformat-truncation" HAS_FMT_TRUNC_FLAG)

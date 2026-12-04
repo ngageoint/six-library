@@ -2,7 +2,7 @@
  * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -55,6 +55,18 @@ XMLElem SICommonXMLParser10x::convertCompositeSCPToXML(
                      scpXML);
         return scpXML;
     }
+    if (errorStatistics->bistaticCompositeSCP.get())
+    {
+        XMLElem scpXML = newElement("BistaticCompositeSCP", defaultURI, errorStatsXML);
+
+        createDouble("RAvg", defaultURI, errorStatistics->bistaticCompositeSCP->rAvg,
+                     scpXML);
+        createDouble("RdotAvg", defaultURI, errorStatistics->bistaticCompositeSCP->rdotAvg,
+                     scpXML);
+        createDouble("RAvgRdotAvg", defaultURI, errorStatistics->bistaticCompositeSCP->rAvgRdotAvg,
+                     scpXML);
+        return scpXML;
+    }
     return nullptr;
 }
 
@@ -76,6 +88,24 @@ void SICommonXMLParser10x::parseCompositeSCPFromXML(
                     errorStatistics->compositeSCP->yErr);
         parseDouble(getFirstAndOnly(compositeSCPXML, "RgAz"),
                     errorStatistics->compositeSCP->xyErr);
+        return;
+    }
+
+    compositeSCPXML = getOptional(errorStatsXML, "BistaticCompositeSCP");
+
+    //optional
+    if (compositeSCPXML)
+    {
+        errorStatistics->bistaticCompositeSCP.reset(
+                new six::BistaticCompositeSCP());
+
+        parseDouble(getFirstAndOnly(compositeSCPXML, "RAvg"),
+                    errorStatistics->bistaticCompositeSCP->rAvg);
+        parseDouble(getFirstAndOnly(compositeSCPXML, "RdotAvg"),
+                    errorStatistics->bistaticCompositeSCP->rdotAvg);
+        parseDouble(getFirstAndOnly(compositeSCPXML, "RAvgRdotAvg"),
+                    errorStatistics->bistaticCompositeSCP->rAvgRdotAvg);
+        return;
     }
 }
 

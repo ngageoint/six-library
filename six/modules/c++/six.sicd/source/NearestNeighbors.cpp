@@ -2,8 +2,7 @@
  * This file is part of six.sicd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
- * � Copyright 2024, Maxar Technologies, Inc.
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.sicd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -116,7 +115,7 @@ void six::sicd::NearestNeighbors::nearest_neighbors(std::span<const zfloat> inpu
 }
 void six::sicd::NearestNeighbors::nearest_neighbors(execution_policy policy, std::span<const zfloat> inputs, std::span<AMP8I_PHS8I_t> results) const
 {
-    #if SIX_sicd_ComplexToAMP8IPHS8I_unseq    
+    #if SIX_sicd_ComplexToAMP8IPHS8I_unseq
     if (policy == execution_policy::par_unseq)
     {
         return nearest_neighbors_par_unseq(inputs, results);

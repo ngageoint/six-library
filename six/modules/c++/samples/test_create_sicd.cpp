@@ -144,7 +144,6 @@ int main(int argc, char** argv)
                                          "Expected a 4-real 4-imag complex image!"));
 
         // Create the Data
-        // TODO: Use a ComplexDataBuilder?
         six::sicd::ComplexData* data(new six::sicd::ComplexData());
         std::unique_ptr<six::Data> scopedData(data);
 

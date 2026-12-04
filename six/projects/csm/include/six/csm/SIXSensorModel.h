@@ -2,7 +2,7 @@
  * This file is part of the CSM SIX Plugin
  * =========================================================================
  *
- * (C) Copyright 2004 - 2025, Arka Group, L.P.
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * The CSM SIX Plugin is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -47,22 +47,31 @@ class SIXSensorModel : public csm::RasterGM
 public:
     static const char FAMILY[];
 
+    static constexpr size_t MAX_NUM_PARAMS = SIXSensorModelState::MAX_NUM_PARAMS;
+
     SIXSensorModel();
 
 public: // Model methods
+    /*
+     * Returns the version of the sensor model
+     *
+     * \return The version of the sensor model
+     */
+    csm::Version getVersion() const override;
+
     /*
      * Returns a description of the trajectory identifier
      *
      * \return UNKNOWN
      */
-    virtual std::string getTrajectoryIdentifier() const;
+    std::string getTrajectoryIdentifier() const override;
 
     /*
      * Returns a description of the sensor type
      *
      * \return CSM_SENSOR_TYPE_SAR
      */
-    virtual std::string getSensorType() const;
+    std::string getSensorType() const override;
 
     /**
      * Returns a string representing the state of the sensor model.  The state
@@ -71,7 +80,7 @@ public: // Model methods
      *
      * \return State of the sensor model
      */
-    virtual std::string getModelState() const;
+    std::string getModelState() const override;
 
     /**
      * Initialize the current model with argState
@@ -79,7 +88,7 @@ public: // Model methods
      * \param[in] argState The sensor model state to update to.  If the string
      *     is empty, the model is unchanged.
      */
-    virtual void replaceModelState(const std::string& argState);
+    void replaceModelState(const std::string& argState) override;
 
     /**
      * Returns a UTC (Universal Time Coordinated) date and time near the time
@@ -88,7 +97,7 @@ public: // Model methods
      * \return String containing a representation of the date and time in ISO
      * 8601 format
      */
-    virtual std::string getReferenceDateAndTime() const;
+    std::string getReferenceDateAndTime() const override;
 
 public: // GeometricModel methods
     /**
@@ -96,7 +105,7 @@ public: // GeometricModel methods
      *
      * \return The number of adjustable parameters
      */
-    virtual int getNumParameters() const;
+    int getNumParameters() const override;
 
     /**
      * Returns the name for the specified adjustable parameter
@@ -105,7 +114,7 @@ public: // GeometricModel methods
      *
      * \return The associated parameter name
      */
-    virtual std::string getParameterName(int index) const;
+    std::string getParameterName(int index) const override;
 
     /**
      * Returns the units for the specified adjustable parameter
@@ -114,14 +123,14 @@ public: // GeometricModel methods
      *
      * \return The units for the associated parameter
      */
-    virtual std::string getParameterUnits(int index) const;
+    std::string getParameterUnits(int index) const override;
 
     /**
      * Parameters are not shareable, so returns false
      *
      * \return Always false
      */
-    virtual bool hasShareableParameters() const;
+    bool hasShareableParameters() const override;
 
     /**
      * Parameters are not shareable, so returns false for indices in range and
@@ -131,7 +140,7 @@ public: // GeometricModel methods
      *
      * \return Always false
      */
-    virtual bool isParameterShareable(int index) const;
+    bool isParameterShareable(int index) const override;
 
     /**
      * Parameters are not shareable, so returns a default-constructed
@@ -142,7 +151,7 @@ public: // GeometricModel methods
      *
      * \return Default-constructed SharingCriteria
      */
-    virtual csm::SharingCriteria getParameterSharingCriteria(int index) const;
+    csm::SharingCriteria getParameterSharingCriteria(int index) const override;
 
     /**
      * Returns the value for the specified adjustable parameter
@@ -151,7 +160,7 @@ public: // GeometricModel methods
      *
      * \return The associated parameter value
      */
-    virtual double getParameterValue(int index) const;
+    double getParameterValue(int index) const override;
 
     /**
      * Sets the specified adjustable parameter value
@@ -159,7 +168,7 @@ public: // GeometricModel methods
      * \param index The parameter index
      * \param value The value to set the parameter to
      */
-    virtual void setParameterValue(int index, double value);
+    void setParameterValue(int index, double value) override;
 
     /**
      * Gets the specified adjustable parameter type
@@ -168,7 +177,7 @@ public: // GeometricModel methods
      *
      * \return The associated parameter type
      */
-    virtual csm::param::Type getParameterType(int index) const;
+    csm::param::Type getParameterType(int index) const override;
 
     /**
      * Sets the specified adjustable parameter type
@@ -176,7 +185,7 @@ public: // GeometricModel methods
      * \param index The parameter index
      * \param pType The type to set the parameter to
      */
-    virtual void setParameterType(int index, csm::param::Type pType);
+    void setParameterType(int index, csm::param::Type pType) override;
 
     /**
      * Provides the covariance between the specified parameters.  To get
@@ -188,8 +197,7 @@ public: // GeometricModel methods
      *
      * \return The parameter covariance
      */
-    virtual double getParameterCovariance(int index1,
-            int index2) const;
+    double getParameterCovariance(int index1, int index2) const override;
 
     /**
      * Set the covariance between the specified parameters.  To set
@@ -200,9 +208,9 @@ public: // GeometricModel methods
      * \param index2 The second parameter index
      * \param covariance The covariance to set
      */
-    virtual void setParameterCovariance(int index1,
-            int index2,
-            double covariance);
+    void setParameterCovariance(int index1,
+                                int index2,
+                                double covariance) override;
 
     /*
      * Returns the partial derivatives of line and sample (in pixels per
@@ -218,8 +226,8 @@ public: // GeometricModel methods
      *   -  [4] = sample wrt y
      *   -  [5] = sample wrt z
      */
-    virtual std::vector<double>
-    computeGroundPartials(const csm::EcefCoord& groundPt) const;
+    std::vector<double>
+    computeGroundPartials(const csm::EcefCoord& groundPt) const override;
 
     /**
      * This method returns the partial derivatives of line and sample
@@ -234,12 +242,12 @@ public: // GeometricModel methods
      * desired precision if supplied.
      * \param warnings Warnings.
      */
-    virtual csm::RasterGM::SensorPartials computeSensorPartials(
+    csm::RasterGM::SensorPartials computeSensorPartials(
             int index,
             const csm::EcefCoord& groundPt,
             double desiredPrecision = 0.001,
             double* achievedPrecision = nullptr,
-            csm::WarningList* warnings = nullptr) const;
+            csm::WarningList* warnings = nullptr) const override;
 
     /**
      * This method returns the partial derivatives of line and sample
@@ -257,13 +265,13 @@ public: // GeometricModel methods
      * desired precision if supplied.
      * \param warnings Warnings.
      */
-    virtual csm::RasterGM::SensorPartials computeSensorPartials(
+    csm::RasterGM::SensorPartials computeSensorPartials(
             int index,
             const csm::ImageCoord& imagePt,
             const csm::EcefCoord& groundPt,
             double desiredPrecision = 0.001,
             double* achievedPrecision = nullptr,
-            csm::WarningList* warnings = nullptr) const;
+            csm::WarningList* warnings = nullptr) const override;
 
     /**
      * This method returns the partial derivatives of line and sample
@@ -281,12 +289,12 @@ public: // GeometricModel methods
      *
      * \return Sensor partials
      */
-    virtual std::vector<SensorPartials> computeAllSensorPartials(
+    std::vector<SensorPartials> computeAllSensorPartials(
             const csm::EcefCoord& groundPt,
             csm::param::Set pSet = csm::param::VALID,
             double desiredPrecision = 0.001,
             double* achievedPrecision = nullptr,
-            csm::WarningList* warnings = nullptr) const;
+            csm::WarningList* warnings = nullptr) const override;
 
     /**
      * This method returns the partial derivatives of line and sample
@@ -307,13 +315,13 @@ public: // GeometricModel methods
      *
      * \return Sensor partials
      */
-    virtual std::vector<SensorPartials> computeAllSensorPartials(
+    std::vector<SensorPartials> computeAllSensorPartials(
             const csm::ImageCoord& imagePt,
             const csm::EcefCoord& groundPt,
             csm::param::Set pSet = csm::param::VALID,
             double desiredPrecision = 0.001,
             double* achievedPrecision = nullptr,
-            csm::WarningList* warnings = nullptr) const;
+            csm::WarningList* warnings = nullptr) const override;
 
     /**
      * Returns coordinates in meters to indicate the general location of the
@@ -321,30 +329,30 @@ public: // GeometricModel methods
      *
      * \return Ground coordinate in meters
      */
-    virtual csm::EcefCoord getReferencePoint() const;
+    csm::EcefCoord getReferencePoint() const override;
      /**
      * Returns the number of geometric correction switches
      *
      * \return Always returns 0
      */
-    virtual int getNumGeometricCorrectionSwitches() const;
+    int getNumGeometricCorrectionSwitches() const override;
 
     /**
      * Always throws since there are no geometric correction switches
      */
-    virtual std::string getGeometricCorrectionName(int index) const;
+    std::string getGeometricCorrectionName(int index) const override;
 
     /**
      * Always throws since there are no geometric correction switches
      */
-    virtual void setGeometricCorrectionSwitch(int index,
+    void setGeometricCorrectionSwitch(int index,
             bool value,
-            csm::param::Type pType);
+            csm::param::Type pType) override;
 
     /**
      * Always throws since there are no geometric correction switches
      */
-    virtual bool getGeometricCorrectionSwitch(int index) const;
+    bool getGeometricCorrectionSwitch(int index) const override;
 
 public: // RasterGM methods
     /**
@@ -361,10 +369,10 @@ public: // RasterGM methods
      *
      * \return Image coordinate in pixels
      */
-    virtual csm::ImageCoord groundToImage(const csm::EcefCoord& groundPt,
+    csm::ImageCoord groundToImage(const csm::EcefCoord& groundPt,
             double desiredPrecision,
             double* achievedPrecision,
-            csm::WarningList* warnings) const;
+            csm::WarningList* warnings) const override;
 
     /**
      * Converts groundPt in ground space (ECEF) and corresponding covariance
@@ -382,11 +390,11 @@ public: // RasterGM methods
      * \return Image coordinate in pixels and corresponding 2x2 covariance in
      * pixels squared
      */
-    virtual csm::ImageCoordCovar groundToImage(
+    csm::ImageCoordCovar groundToImage(
             const csm::EcefCoordCovar& groundPt,
             double desiredPrecision,
             double* achievedPrecision,
-            csm::WarningList* warnings) const;
+            csm::WarningList* warnings) const override;
 
     /**
      * Converts imagePt (pixels) in image space returned EcefCoord (meters)
@@ -404,11 +412,11 @@ public: // RasterGM methods
      *
      * \return Ground coordinate in meters
      */
-    virtual csm::EcefCoord imageToGround(const csm::ImageCoord& imagePt,
+    csm::EcefCoord imageToGround(const csm::ImageCoord& imagePt,
             double height,
             double desiredPrecision,
             double* achievedPrecision,
-            csm::WarningList* warnings) const;
+            csm::WarningList* warnings) const override;
 
     /**
      * Converts imagePt (pixels in image space and corresponding 2x2
@@ -431,13 +439,13 @@ public: // RasterGM methods
      * \return Ground coordinate with covariance (x, y, z in ECEF meters
      * and corresponding 3x3 covariance in ECEF meters squared)
      */
-    virtual csm::EcefCoordCovar imageToGround(
+    csm::EcefCoordCovar imageToGround(
             const csm::ImageCoordCovar& imagePt,
             double height,
             double heightVariance,
             double desiredPrecision,
             double* achievedPrecision,
-            csm::WarningList* warnings) const;
+            csm::WarningList* warnings) const override;
     /**
      * Calculates the direction of illumination at the given ground position
      * groundPt.  The returned values define a direction vector that points
@@ -447,8 +455,8 @@ public: // RasterGM methods
      *
      * \return Illumination direction vector
      */
-    virtual csm::EcefVector
-    getIlluminationDirection(const csm::EcefCoord& groundPt) const;
+    csm::EcefVector
+    getIlluminationDirection(const csm::EcefCoord& groundPt) const override;
 
     /**
      * Computes the time in seconds at which the pixel specified by imagePt was
@@ -459,7 +467,7 @@ public: // RasterGM methods
      *
      * \return Time in seconds from the reference date and time
      */
-    virtual double getImageTime(const csm::ImageCoord& imagePt) const;
+    double getImageTime(const csm::ImageCoord& imagePt) const override;
 
     /**
      * Returns the position of the physical sensor at the given position in
@@ -469,8 +477,7 @@ public: // RasterGM methods
      *
      * \return Sensor ECEF coordinate in meters
      */
-    virtual
-    csm::EcefCoord getSensorPosition(const csm::ImageCoord& imagePt) const;
+    csm::EcefCoord getSensorPosition(const csm::ImageCoord& imagePt) const override;
 
     /**
      * Returns the position of the physical sensor at the given time
@@ -479,7 +486,7 @@ public: // RasterGM methods
      *
      * \return Sensor ECEF coordinate in meters
      */
-    virtual csm::EcefCoord getSensorPosition(double time) const;
+    csm::EcefCoord getSensorPosition(double time) const override;
 
     /**
      * Returns the velocity of the physical sensor at the given position in
@@ -489,8 +496,7 @@ public: // RasterGM methods
      *
      * \return Sensor velocity in meters per second
      */
-    virtual
-    csm::EcefVector getSensorVelocity(const csm::ImageCoord& imagePt) const;
+    csm::EcefVector getSensorVelocity(const csm::ImageCoord& imagePt) const override;
 
     /**
      * Returns the velocity of the physical sensor at the given time
@@ -499,7 +505,7 @@ public: // RasterGM methods
      *
      * \return Sensor velocity in meters per second
      */
-    virtual csm::EcefVector getSensorVelocity(double time) const;
+    csm::EcefVector getSensorVelocity(double time) const override;
 
     /**
      * Returns the minimum and maximum image coordinates in full image space
@@ -509,8 +515,7 @@ public: // RasterGM methods
      * there is no limit to the range in a direction.  This allows the model
      * to be used beyond the image boundaries.)
      */
-    virtual
-    std::pair< csm::ImageCoord, csm::ImageCoord> getValidImageRange() const;
+    std::pair< csm::ImageCoord, csm::ImageCoord> getValidImageRange() const override;
 
     /*
      * Returns the minimum and maximum heights (in meters relative to WGS-84
@@ -519,7 +524,7 @@ public: // RasterGM methods
      * \return +/- 99,999 pixels (The CSM manual states to use this value if
      * there is no limit)
      */
-    virtual std::pair<double,double> getValidHeightRange() const;
+    std::pair<double,double> getValidHeightRange() const override;
 
     /*
      * Returns the position and direction of the imaging locus nearest the
@@ -534,17 +539,17 @@ public: // RasterGM methods
      *     desiredPrecision if non-nullptr).
      * \param[out] warnings Unused
      */
-    virtual csm::EcefLocus imageToProximateImagingLocus(
+    csm::EcefLocus imageToProximateImagingLocus(
             const csm::ImageCoord& imagePt,
             const csm::EcefCoord& groundPt,
             double desiredPrecision,
             double* achievedPrecision,
-            csm::WarningList* warnings) const;
+            csm::WarningList* warnings) const override;
 
     /*
      * Returns a reference to a NoCorrelationModel
      */
-    virtual const csm::CorrelationModel& getCorrelationModel() const;
+    const csm::CorrelationModel& getCorrelationModel() const override;
 
     /*
      * Returns the 2x2 line and sample cross covariance (in pixels squared)
@@ -553,30 +558,19 @@ public: // RasterGM methods
      *
      * \return A four element vector of 0's
      */
-    virtual std::vector<double> getUnmodeledCrossCovariance(
+    std::vector<double> getUnmodeledCrossCovariance(
             const csm::ImageCoord& pt1,
-            const csm::ImageCoord& pt2) const;
+            const csm::ImageCoord& pt2) const override;
 
-    virtual std::vector<double> getCrossCovarianceMatrix(
+    std::vector<double> getCrossCovarianceMatrix(
             const GeometricModel& comparisonModel,
             csm::param::Set pSet = csm::param::VALID,
-            const GeometricModelList& otherModels = GeometricModelList()) const;
+            const GeometricModelList& otherModels = GeometricModelList()) const override;
 
-    static
-    size_t getNumSensorModelParameters()
-    {
-        return static_cast<size_t>(scene::AdjustableParams::NUM_PARAMS);
-    }
+    // not csm method; used internally
+    size_t getCorrelationParameterGroup(size_t smParamIndex) const;
 
-    static
-    size_t getNumCorrelationParameterGroups()
-    {
-        return static_cast<size_t>(scene::AdjustableParams::NUM_CORR_GROUPS);
-    }
-
-    static
-    size_t getCorrelationParameterGroup(size_t smParamIndex);
-
+    // not csm method; used internally
     double getCorrelationCoefficient(size_t cpGroupIndex,
                                      double deltaTime) const;
 
@@ -585,14 +579,14 @@ public:
     // implemented
 
     // These are pure virtual from GeometricModel
-    virtual void setReferencePoint(const csm::EcefCoord& groundPt);
+    void setReferencePoint(const csm::EcefCoord& groundPt) override;
 
     // These are pure virtual from RasterGM
     csm::EcefLocus imageToRemoteImagingLocus(
             const csm::ImageCoord& ,
             double ,
             double* ,
-            csm::WarningList* ) const;
+            csm::WarningList* ) const override;
 
 protected:
     virtual six::DateTime getReferenceDateAndTimeImpl() const = 0;
@@ -666,6 +660,13 @@ protected:
     virtual std::string getXmlString() const = 0;
     void reinitialize(SIXSensorModelState& state);
 
+    math::linear::MatrixMxN<7, 7> getSensorCovarianceV1();
+
+    bool isMonostatic() const
+    {
+        return dynamic_cast<scene::monostatic::ProjectionModel*>(mProjection.get());
+    }
+
 protected:
     virtual const six::ErrorStatistics* getErrorStatisticsBlock() const = 0;
 
@@ -674,7 +675,10 @@ protected:
     std::vector<std::string> mSchemaDirs;
     std::unique_ptr<const scene::SceneGeometry> mGeometry;
     std::unique_ptr<scene::ProjectionModel> mProjection;
-    csm::param::Type mAdjustableTypes[scene::AdjustableParams::NUM_PARAMS];
+    csm::param::Type mAdjustableTypes[MAX_NUM_PARAMS];
+
+    double mMonoCompositeRg;
+    double mMonoCompositeAz;
 
     // NOTE: This is computed just at the SCP once each time a new SICD is
     //       loaded rather than being recomputed for each ground point (which
@@ -686,7 +690,7 @@ protected:
     //       solution would be to increase the number of adjustable parameters
     //       and the covariance matrix size to 9 and not fold in the
     //       tropo/iono error covariance into the ephemeric error covariance.
-    math::linear::MatrixMxN<7, 7> mSensorCovariance;
+    ////math::linear::MatrixMxN<MAX_NUM_PARAMS, MAX_NUM_PARAMS> mSensorCovariance;
 };
 }
 }
