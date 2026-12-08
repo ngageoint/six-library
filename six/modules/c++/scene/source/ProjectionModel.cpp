@@ -892,23 +892,6 @@ math::linear::MatrixMxN<7, 7> ProjectionModel::getErrorCovariance() const
     return getErrorCovariance(mSCP);
 }
 
-math::linear::MatrixMxN<2, 2> ProjectionModel::getUnmodeledErrorCovariance(
-        const types::RowCol<double>& imageGridPoint) const
-{
-    // unmodeled error in expected to be defined in the slant plane. Therefore
-    // it is necessary to propagate the slant plane error to the image plane
-    const math::linear::MatrixMxN<2, 2>
-            unmodeledCovar(mErrors.mUnmodeledErrorCovar);
-    const math::linear::MatrixMxN<2, 2> slantToImageJacobian =
-            slantToImagePartials(imageGridPoint);
-
-    // Propagate unmodeled error from slant plane to image plane
-    const math::linear::MatrixMxN<2, 2> returnMatrix =
-            slantToImageJacobian * unmodeledCovar *
-            slantToImageJacobian.transpose();
-    return returnMatrix;
-}
-
 SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatrices(
         const Vector3& pt0) const
 {
@@ -2248,12 +2231,6 @@ math::linear::MatrixMxN<2, 16> ProjectionModel::sceneToImageSensorPartials(
 {
     const types::RowCol<double> imagePt = sceneToImage(scenePoint);
     return sceneToImageSensorPartials(scenePoint, imagePt, delta);
-}
-
-math::linear::MatrixMxN<2, 2> ProjectionModel::getUnmodeledErrorCovariance(
-    const types::RowCol<double>& /*imageGridPoint*/) const
-{
-    return {};
 }
 
 SlantPlaneSensitivityMatrices ProjectionModel::computeSlantPlaneSensitivityMatrices(

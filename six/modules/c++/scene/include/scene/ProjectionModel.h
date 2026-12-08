@@ -267,10 +267,6 @@ public:
         return sceneToImagePartials(scenePoint, imagePt, delta);
     }
 
-    virtual
-    math::linear::MatrixMxN<2, 2> getUnmodeledErrorCovariance(
-            const types::RowCol<double>& imageGridPoint) const = 0;
-
     // Uniform error model functions, used for CSM
     virtual
     void populateUniformErrorModel() = 0;
@@ -417,9 +413,6 @@ public:
     math::linear::MatrixMxN<2, 2> slantToImagePartials(
             const types::RowCol<double>& imageGridPoint,
             double delta = 0.0001) const override;
-
-    math::linear::MatrixMxN<2, 2> getUnmodeledErrorCovariance(
-            const types::RowCol<double>& imageGridPoint) const override;
 
     SlantPlaneSensitivityMatrices computeSlantPlaneSensitivityMatrices(
             const Vector3& pt0,
@@ -792,9 +785,6 @@ public:
     math::linear::MatrixMxN<2, 2> slantToImagePartials(
             const types::RowCol<double>& imageGridPoint,
             double delta = 0.0001) const override;
-
-    math::linear::MatrixMxN<2, 2> getUnmodeledErrorCovariance(
-            const types::RowCol<double>& imageGridPoint) const override;
 
     SlantPlaneSensitivityMatrices computeSlantPlaneSensitivityMatrices(
             const Vector3& pt0,
