@@ -63,6 +63,34 @@ install(TARGETS ${MODULE_NAME}
         EXPORT ${CODA_EXPORT_SET_NAME}
         LIBRARY DESTINATION "share/CSM/plugins/")
 
+# These tests run using the non-static version of the CSMAPI so they can load
+# external plugins from dll or so files.  These need to be in a different target
+# group than the unit tests below (which use the static CSMAPI library), so this
+# is mostly code copied from CodaBuild.cmake
+set(test_group_tgt "${MODULE_NAME}_nonstatictests")
+set(DEPS scene-c++ six.sicd-c++ six.sidd-c++ CSMAPI)
+
+add_custom_target(${test_group_tgt})
+
+file(GLOB_RECURSE local_tests RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "tests/*.cpp")
+
+foreach(test_src ${local_tests})
+    # Use the base name of the source file as the name of the test
+    get_filename_component(test_name "${test_src}" NAME_WE)
+    set(test_target "${MODULE_NAME}_${test_name}")
+    add_executable(${test_target} "${test_src}")
+    set_target_properties(${test_target} PROPERTIES OUTPUT_NAME ${test_name})
+    add_dependencies(${test_group_tgt} ${test_target})
+
+    target_link_libraries(${test_target} PRIVATE ${DEPS})
+    target_include_directories(${test_target} PRIVATE ${include_dirs})
+
+    install(TARGETS ${test_target}
+            ${CODA_INSTALL_OPTION}
+            RUNTIME DESTINATION "bin")
+endforeach()
+
+
 # Static library version
 #
 # The unit test is statically linked against the CSMAPI and the SIX CSM
@@ -75,9 +103,6 @@ coda_add_module(
     ${MODULE_NAME}-static
     SOURCES ${SOURCES}
     DEPS scene-c++ six.sicd-c++ six.sidd-c++ CSMAPI-static)
-coda_add_tests(
-    MODULE_NAME ${MODULE_NAME}-static
-    DIRECTORY "tests")
 coda_add_tests(
     MODULE_NAME ${MODULE_NAME}-static
     DIRECTORY "unittests"

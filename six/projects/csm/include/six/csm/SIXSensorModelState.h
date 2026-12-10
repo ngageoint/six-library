@@ -104,6 +104,11 @@ public:
         mOverrideParameters = override;
     }
 
+    size_t getNumParameters() const
+    {
+        return mNumParameters;
+    }
+
     /* Use overridden adjustable parameter covariance matrix */
     bool getOverrideParameterCovariance() const
     {
@@ -112,6 +117,11 @@ public:
     void setOverrideParameterCovariance(bool override)
     {
         mOverrideParameterCovariance = override;
+    }
+
+    size_t getNumCovariances() const
+    {
+        return mNumCovariances;
     }
 
     /* Parameter covariance matrix */
@@ -145,6 +155,10 @@ protected:
     bool mOverrideParameters;
 
     bool mOverrideParameterCovariance;
+
+    size_t mNumParameters;
+
+    size_t mNumCovariances;
 
     math::linear::MatrixMxN<MAX_NUM_PARAMS, MAX_NUM_PARAMS> mParameterCovariance;
 };

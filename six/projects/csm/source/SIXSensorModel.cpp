@@ -1535,39 +1535,59 @@ void SIXSensorModel::reinitialize(SIXSensorModelState& state)
      * covariance values into the model parameter covariance matrix.
      */
     bool useCovarOverride = true;
-    if (state.getStateVersion() < 2 && state.getOverrideParameterCovariance())
+    if (state.getStateVersion() < 2)
     {
         // Older, non-versioned state strings are always monostatic
-        if (getNumParameters() != 7)
+        if (state.getOverrideParameters() && state.getNumParameters() != 7 ||
+            state.getOverrideParameterCovariance() && state.getNumCovariances() != 7)
         {
             throw except::Exception("Non-versioned state string must be monostatic");
         }
 
-        bool matching = true;
-        math::linear::MatrixMxN<7, 7> v1covar = getSensorCovarianceV1();
-        for (size_t idx1 = 0; idx1 < getNumParameters(); idx1++)
+        if (state.getOverrideParameters())
         {
-            for (size_t idx2 = 0; idx2 < getNumParameters(); idx2++)
+            bool matching = true;
+            for (size_t idx = 0; idx < state.getNumParameters(); idx++)
             {
-                matching &= (state.getParameterCovariance(idx1, idx2) == v1covar(idx1, idx2));
+                matching &= (state.getAdjustableValue(idx) == 0.);
+            }
+
+            if (!matching)
+            {
+                throw except::Exception(
+                    "Current CSM model version does not support loading older CSM "
+                    "model versions with modified parameter values");
             }
         }
 
-        if (matching)
+        if (state.getOverrideParameterCovariance())
         {
-            /*
-             * The state string contained unmodified covariance values.  We can
-             * update to this sensor model version by ignoring the covariance
-             * values in the state string and letting the model recompute the
-             * covariance values.
-             */
-            useCovarOverride = false;
-        }
-        else
-        {
-            throw except::Exception(
-                "Current CSM model version does not support loading older CSM "
-                "model versions with modified covariance values");
+            bool matching = true;
+            math::linear::MatrixMxN<7, 7> v1covar = getSensorCovarianceV1();
+            for (size_t idx1 = 0; idx1 < state.getNumCovariances(); idx1++)
+            {
+                for (size_t idx2 = 0; idx2 < state.getNumCovariances(); idx2++)
+                {
+                    matching &= (state.getParameterCovariance(idx1, idx2) == v1covar(idx1, idx2));
+                }
+            }
+
+            if (matching)
+            {
+                /*
+                * The state string contained unmodified covariance values.  We can
+                * update to this sensor model version by ignoring the covariance
+                * values in the state string and letting the model recompute the
+                * covariance values.
+                */
+                useCovarOverride = false;
+            }
+            else
+            {
+                throw except::Exception(
+                    "Current CSM model version does not support loading older CSM "
+                    "model versions with modified covariance values");
+            }
         }
     }
 

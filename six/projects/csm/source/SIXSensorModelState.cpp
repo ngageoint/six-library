@@ -63,6 +63,8 @@ namespace CSM
 SIXSensorModelState::SIXSensorModelState() :
     mOverrideParameters(false),
     mOverrideParameterCovariance(false),
+    mNumParameters(0),
+    mNumCovariances(0),
     // current version
     mStateVersion(CURRENT_VERSION)
 {
@@ -78,6 +80,8 @@ SIXSensorModelState::SIXSensorModelState(const std::string& stateString,
                                          std::string& remainder) :
     mOverrideParameters(false),
     mOverrideParameterCovariance(false),
+    mNumParameters(0),
+    mNumCovariances(0),
     // unspecified when reading because old strings will not contain the state tag
     mStateVersion(0)
 {
@@ -127,7 +131,8 @@ std::string SIXSensorModelState::initializeFromString(
         {
             mOverrideParameters = true;
             remainder = remainder.substr(ADJ_PARAMS_TAG.length());
-            for (size_t paramIdx = 0;
+            size_t paramIdx;
+            for (paramIdx = 0;
                  paramIdx < MAX_NUM_PARAMS;
                  paramIdx++)
             {
@@ -167,20 +172,40 @@ std::string SIXSensorModelState::initializeFromString(
                 }
 
                 size_t consumed = 0;
-                // TODO: catch std::invalid_argument?
-                mAdjustableValues[paramIdx] = std::stod(remainder, &consumed);
+                try
+                {
+                    mAdjustableValues[paramIdx] = std::stod(remainder, &consumed);
+                }
+                catch (std::invalid_argument& e)
+                {
+                    throw csm::Error(csm::Error::INVALID_SENSOR_MODEL_STATE,
+                                    "Cannot convert double in state string: " + std::string(e.what()),
+                                    "SIXSensorModelState::initializeFromString");
+                }
+
                 remainder = remainder.substr(consumed);
 
                 consumePrefix(remainder, ",");
             }
             consumePrefix(remainder, " ");
+            mNumParameters = paramIdx;
         }
         else if (startsWith(remainder, IID_TAG))
         {
             remainder = remainder.substr(IID_TAG.length());
             size_t consumed = 0;
-            // TODO: catch std::invalid_argument?
-            size_t nameLen = std::stoul(remainder, &consumed);
+            size_t nameLen;
+            try
+            {
+                nameLen = std::stoul(remainder, &consumed);
+            }
+            catch (std::invalid_argument& e)
+            {
+                throw csm::Error(csm::Error::INVALID_SENSOR_MODEL_STATE,
+                                 "Cannot convert integer in state string: " + std::string(e.what()),
+                                 "SIXSensorModelState::initializeFromString");
+            }
+
             remainder = remainder.substr(consumed);
 
             consumePrefix(remainder, ":");
@@ -216,17 +241,17 @@ std::string SIXSensorModelState::initializeFromString(
                 consumePrefix(remainder, ",");
             }
 
-            const size_t dim = (int)sqrt(terms.size());
-            if (terms.size() != dim * dim)
+            mNumCovariances = (int)sqrt(terms.size());
+            if (terms.size() != mNumCovariances * mNumCovariances)
                 throw csm::Error(csm::Error::INVALID_SENSOR_MODEL_STATE,
                                 "Invalid sensor model state: invalid cov count",
                                 "SIXSensorModelState::initializeFromString");
 
             mParameterCovariance.scale(0);
             size_t idx = 0;
-            for (size_t idx1 = 0; idx1 < dim; idx1++)
+            for (size_t idx1 = 0; idx1 < mNumCovariances; idx1++)
             {
-                for (size_t idx2 = 0; idx2 < dim; idx2++)
+                for (size_t idx2 = 0; idx2 < mNumCovariances; idx2++)
                 {
                     mParameterCovariance(idx1, idx2) = terms[idx++];
                 }
