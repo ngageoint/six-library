@@ -2,7 +2,7 @@
  * This file is part of the CSM SICD Plugin
  * =========================================================================
  *
- * (C) Copyright 2004 - 2025, Arka Group, L.P.
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * The CSM SICD Plugin is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -29,7 +29,7 @@
 
 namespace
 {
-class NullProjectionModel : public scene::ProjectionModel
+class NullProjectionModel : public scene::monostatic::ProjectionModel
 {
 public:
     NullProjectionModel(const six::sidd::DerivedData* data) :
@@ -42,28 +42,28 @@ public:
     {
     }
 
-    virtual types::RowCol<double> computeImageCoordinates(
-            const scene::Vector3& imagePlanePoint) const
+    types::RowCol<double> computeImageCoordinates(
+            const scene::Vector3& imagePlanePoint) const override
     {
         throw csm::Error(csm::Error::UNSUPPORTED_FUNCTION,
                          "Function not implemented",
                          "NullProjectionModel::computeImageCoordinates");
     }
 
-    virtual scene::Vector3 imageGridToECEF(
-            const types::RowCol<double> gridPt) const
+    scene::Vector3 imageGridToECEF(
+            const types::RowCol<double> gridPt) const override
     {
         throw csm::Error(csm::Error::UNSUPPORTED_FUNCTION,
                          "Function not implemented",
                          "NullProjectionModel::computeImageCoordinates");
     }
 
-    virtual void computeContour(const scene::Vector3& arpCOA,
+    void computeContour(const scene::Vector3& arpCOA,
                                 const scene::Vector3& velCOA,
                                 double timeCOA,
                                 const types::RowCol<double>& imageGridPoint,
                                 double* r,
-                                double* rDot) const
+                                double* rDot) const override
     {
         throw csm::Error(csm::Error::UNSUPPORTED_FUNCTION,
                          "Function not implemented",
@@ -76,9 +76,6 @@ namespace six
 {
 namespace CSM
 {
-// The VERSION field should be kept in sync with that in SICDSensorModel.  The
-// SICD version is used to determine the filename for cmake builds.
-const csm::Version SIDDPolySensorModel::VERSION(1, 2, 0);
 const char SIDDPolySensorModel::NAME[] = "SIDD_POLY_SENSOR_MODEL";
 
 SIDDPolySensorModel::SIDDPolySensorModel(const csm::Isd& isd,
@@ -93,11 +90,6 @@ SIDDPolySensorModel::SIDDPolySensorModel(const std::string& sensorModelState,
 {
     setSchemaDir(dataDir);
     replaceModelStateImpl(sensorModelState);
-}
-
-csm::Version SIDDPolySensorModel::getVersion() const
-{
-    return VERSION;
 }
 
 std::string SIDDPolySensorModel::getModelName() const
@@ -383,17 +375,6 @@ void SIDDPolySensorModel::reinitialize(SIXSensorModelState& modelState)
 
     mProjection.reset(new NullProjectionModel(mData.get()));
 
-    // Force sensor covariance override, and force values to 0, so adjustable
-    // parameters get disabled and the user can't see or change them
-    modelState.setOverrideSensorCovariance(true);
-    for (size_t idx1 = 0; idx1 < scene::AdjustableParams::NUM_PARAMS; idx1++)
-    {
-        for (size_t idx2 = 0; idx2 < scene::AdjustableParams::NUM_PARAMS;
-             idx2++)
-        {
-            modelState.setSensorCovariance(idx1, idx2, 0.0);
-        }
-    }
     SIXSensorModel::reinitialize(modelState);
 }
 }

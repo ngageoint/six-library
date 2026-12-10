@@ -1,24 +1,24 @@
 /* =========================================================================
-* This file is part of the CSM SICD Plugin
-* =========================================================================
-*
-* (C) Copyright 2004 - 2025, Arka Group, L.P.
-*
-* The CSM SICD Plugin is free software; you can redistribute it and/or modify
-* it under the terms of the GNU Lesser General Public License as published by
-* the Free Software Foundation; either version 3 of the License, or
-* (at your option) any later version.
-*
-* This program is distributed in the hope that it will be useful,
-* but WITHOUT ANY WARRANTY; without even the implied warranty of
-* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-* GNU Lesser General Public License for more details.
-*
-* You should have received a copy of the GNU Lesser General Public
-* License along with this program; if not,
-* see <http://www.gnu.org/licenses/>.
-*
-*/
+ * This file is part of the CSM SICD Plugin
+ * =========================================================================
+ *
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
+ *
+ * The CSM SICD Plugin is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this program; if not,
+ * see <http://www.gnu.org/licenses/>.
+ *
+ */
 #include <six/csm/SICDSensorModel.h>
 
 #include <assert.h>
@@ -40,7 +40,6 @@ namespace six
 {
 namespace CSM
 {
-const csm::Version SICDSensorModel::VERSION(1, 2, 0);
 const char SICDSensorModel::NAME[] = "SICD_SENSOR_MODEL";
 
 SICDSensorModel::SICDSensorModel(const csm::Isd& isd,
@@ -88,24 +87,33 @@ void SICDSensorModel::initializeFromFile(const std::string& pathname)
         six::XMLControlRegistry xmlRegistry;
         xmlRegistry.addCreator<six::sicd::ComplexXMLControl>();
 
-        // create a reader and load the file
-        six::NITFReadControl reader;
-        reader.setXMLControlRegistry(&xmlRegistry);
-        reader.load(pathname, mSchemaDirs);
-
-        const auto container = reader.getContainer();
-        if (container->getDataType() != six::DataType::COMPLEX ||
-            container->size() != 1 ||
-            container->getData(0)->getDataType() != six::DataType::COMPLEX)
+        const auto extension = std::filesystem::path(pathname).extension().string();
+        if (str::eq(extension, ".xml"))
         {
-            throw csm::Error(csm::Error::SENSOR_MODEL_NOT_CONSTRUCTIBLE,
-                               "Not a SICD",
-                               "SICDSensorModel::initializeFromFile");
+            logging::NullLogger log;
+            mData = six::sicd::Utilities::parseDataFromFile(pathname, mSchemaDirs, log);
         }
+        else
+        {
+            // create a reader and load the file
+            six::NITFReadControl reader;
+            reader.setXMLControlRegistry(&xmlRegistry);
+            reader.load(pathname, mSchemaDirs);
 
-        // Cast it and grab a copy
-        mData.reset(reinterpret_cast<six::sicd::ComplexData*>(
-                container->getData(0)->clone()));
+            const auto container = reader.getContainer();
+            if (container->getDataType() != six::DataType::COMPLEX ||
+                container->size() != 1 ||
+                container->getData(0)->getDataType() != six::DataType::COMPLEX)
+            {
+                throw csm::Error(csm::Error::SENSOR_MODEL_NOT_CONSTRUCTIBLE,
+                                "Not a SICD",
+                                "SICDSensorModel::initializeFromFile");
+            }
+
+            // Cast it and grab a copy
+            mData.reset(reinterpret_cast<six::sicd::ComplexData*>(
+                    container->getData(0)->clone()));
+        }
 
         // get xml as string for sensor model state
         mXmlString = six::toXMLString_(mData.get(), &xmlRegistry);
@@ -256,11 +264,6 @@ bool SICDSensorModel::containsComplexDES(const csm::Nitf21Isd& isd)
     }
 
     return false;
-}
-
-csm::Version SICDSensorModel::getVersion() const
-{
-    return VERSION;
 }
 
 std::string SICDSensorModel::getModelName() const
@@ -446,8 +449,7 @@ void SICDSensorModel::reinitialize(SIXSensorModelState& modelState)
     mGeometry.reset(six::sicd::Utilities::getSceneGeometry(mData.get()));
 
     mProjection.reset(six::sicd::Utilities::getProjectionModel(
-            mData.get(),
-            mGeometry.get()));
+            mData.get(), mGeometry.get()));
 
     if (!modelState.getDatasetName().empty())
     {

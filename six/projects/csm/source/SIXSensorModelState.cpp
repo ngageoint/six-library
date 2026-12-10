@@ -2,7 +2,7 @@
  * This file is part of the CSM SIX Plugin
  * =========================================================================
  *
- * (C) Copyright 2025 - 2026, Arka Group, L.P.
+ * (C) Copyright 2025 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * The CSM SIX Plugin is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -24,6 +24,7 @@
 
 namespace
 {
+const std::string VER_TAG = "VER:";
 const std::string ADJ_PARAMS_TAG = "ADJ_PARAMS:";
 const std::string IID_TAG = "IID:";
 const std::string COV_TAG = "COV:";
@@ -32,6 +33,8 @@ const std::string NONE_TAG = "NONE:";
 const std::string FICTITIOUS_TAG = "FICTITIOUS:";
 const std::string REAL_TAG = "REAL:";
 const std::string FIXED_TAG = "FIXED:";
+
+const size_t CURRENT_VERSION = 2;
 
 bool startsWith(const std::string& string, const std::string& prefix)
 {
@@ -47,7 +50,7 @@ void consumePrefix(std::string& string, const std::string& prefix)
         ostr << "' but found '" << string.substr(0, prefix.length()) << "'.";
         throw csm::Error(csm::Error::INVALID_SENSOR_MODEL_STATE,
                          ostr.str(),
-                         "SICDSensorModel::replaceModelStateImpl");
+                         "SIXSensorModelState::initializeFromString");
     }
     string = string.substr(prefix.length());
 }
@@ -57,25 +60,36 @@ namespace six
 {
 namespace CSM
 {
-SIXSensorModelState::SIXSensorModelState() : mOverrideSensorCovariance(false)
+SIXSensorModelState::SIXSensorModelState() :
+    mOverrideParameters(false),
+    mOverrideParameterCovariance(false),
+    mNumParameters(0),
+    mNumCovariances(0),
+    // current version
+    mStateVersion(CURRENT_VERSION)
 {
     std::fill_n(mAdjustableTypes,
-                static_cast<size_t>(scene::AdjustableParams::NUM_PARAMS),
+                static_cast<size_t>(MAX_NUM_PARAMS),
                 csm::param::REAL);
     std::fill_n(mAdjustableValues,
-                static_cast<size_t>(scene::AdjustableParams::NUM_PARAMS),
+                static_cast<size_t>(MAX_NUM_PARAMS),
                 0.0);
 }
 
 SIXSensorModelState::SIXSensorModelState(const std::string& stateString,
                                          std::string& remainder) :
-    mOverrideSensorCovariance(false)
+    mOverrideParameters(false),
+    mOverrideParameterCovariance(false),
+    mNumParameters(0),
+    mNumCovariances(0),
+    // unspecified when reading because old strings will not contain the state tag
+    mStateVersion(0)
 {
     std::fill_n(mAdjustableTypes,
-                static_cast<size_t>(scene::AdjustableParams::NUM_PARAMS),
+                static_cast<size_t>(MAX_NUM_PARAMS),
                 csm::param::REAL);
     std::fill_n(mAdjustableValues,
-                static_cast<size_t>(scene::AdjustableParams::NUM_PARAMS),
+                static_cast<size_t>(MAX_NUM_PARAMS),
                 0.0);
 
     remainder = initializeFromString(stateString);
@@ -88,11 +102,38 @@ std::string SIXSensorModelState::initializeFromString(
 
     while (true)
     {
-        if (remainder.rfind(ADJ_PARAMS_TAG, 0) == 0)
+        if (startsWith(remainder, VER_TAG))
         {
+            remainder = remainder.substr(VER_TAG.length());
+            size_t consumed = 0;
+            try
+            {
+                mStateVersion = std::stoul(remainder, &consumed);
+            }
+            catch (std::invalid_argument& e)
+            {
+                throw csm::Error(csm::Error::INVALID_SENSOR_MODEL_STATE,
+                                 "Cannot convert integer in state string: " + std::string(e.what()),
+                                 "SIXSensorModelState::initializeFromString");
+            }
+
+            if (mStateVersion > CURRENT_VERSION)
+            {
+                throw csm::Error(csm::Error::INVALID_SENSOR_MODEL_STATE,
+                                 "Cannot handle state string produced from a newer version "
+                                 "of the CSM model",
+                                 "SIXSensorModelState::initializeFromString");
+            }
+            remainder = remainder.substr(consumed);
+            consumePrefix(remainder, " ");
+        }
+        else if (startsWith(remainder, ADJ_PARAMS_TAG))
+        {
+            mOverrideParameters = true;
             remainder = remainder.substr(ADJ_PARAMS_TAG.length());
-            for (size_t paramIdx = 0;
-                 paramIdx < scene::AdjustableParams::NUM_PARAMS;
+            size_t paramIdx;
+            for (paramIdx = 0;
+                 paramIdx < MAX_NUM_PARAMS;
                  paramIdx++)
             {
                 if (startsWith(remainder, NONE_TAG))
@@ -115,27 +156,56 @@ std::string SIXSensorModelState::initializeFromString(
                     remainder = remainder.substr(FIXED_TAG.length());
                     mAdjustableTypes[paramIdx] = csm::param::Type::FIXED;
                 }
+                else if (startsWith(remainder, " "))
+                {
+                    // Allow fewer than the maximum number of parameters to be
+                    // present in the state string.  This accommodates older
+                    // files that have only 7 present.
+                    break;
+                }
                 else
+                {
                     throw csm::Error(csm::Error::INVALID_SENSOR_MODEL_STATE,
                                      "Invalid sensor model state: unrecognized "
                                      "parameter tag",
-                                     "SICDSensorModel::replaceModelStateImpl");
+                                     "SIXSensorModelState::initializeFromString");
+                }
 
                 size_t consumed = 0;
-                // TODO: catch std::invalid_argument?
-                mAdjustableValues[paramIdx] = std::stod(remainder, &consumed);
+                try
+                {
+                    mAdjustableValues[paramIdx] = std::stod(remainder, &consumed);
+                }
+                catch (std::invalid_argument& e)
+                {
+                    throw csm::Error(csm::Error::INVALID_SENSOR_MODEL_STATE,
+                                    "Cannot convert double in state string: " + std::string(e.what()),
+                                    "SIXSensorModelState::initializeFromString");
+                }
+
                 remainder = remainder.substr(consumed);
 
                 consumePrefix(remainder, ",");
             }
             consumePrefix(remainder, " ");
+            mNumParameters = paramIdx;
         }
-        else if (remainder.rfind(IID_TAG, 0) == 0)
+        else if (startsWith(remainder, IID_TAG))
         {
             remainder = remainder.substr(IID_TAG.length());
             size_t consumed = 0;
-            // TODO: catch std::invalid_argument?
-            size_t nameLen = std::stoul(remainder, &consumed);
+            size_t nameLen;
+            try
+            {
+                nameLen = std::stoul(remainder, &consumed);
+            }
+            catch (std::invalid_argument& e)
+            {
+                throw csm::Error(csm::Error::INVALID_SENSOR_MODEL_STATE,
+                                 "Cannot convert integer in state string: " + std::string(e.what()),
+                                 "SIXSensorModelState::initializeFromString");
+            }
+
             remainder = remainder.substr(consumed);
 
             consumePrefix(remainder, ":");
@@ -145,28 +215,50 @@ std::string SIXSensorModelState::initializeFromString(
 
             consumePrefix(remainder, " ");
         }
-        else if (remainder.rfind(COV_TAG, 0) == 0)
+        else if (startsWith(remainder, COV_TAG))
         {
-            mOverrideSensorCovariance = true;
+            mOverrideParameterCovariance = true;
             remainder = remainder.substr(COV_TAG.length());
-            for (size_t idx1 = 0; idx1 < scene::AdjustableParams::NUM_PARAMS;
-                 idx1++)
+            std::vector<double> terms;
+            for (size_t idx = 0; idx < MAX_NUM_PARAMS * MAX_NUM_PARAMS; idx++)
             {
-                for (size_t idx2 = 0;
-                     idx2 < scene::AdjustableParams::NUM_PARAMS;
-                     idx2++)
+                if (startsWith(remainder, " "))
+                    break;
+
+                size_t consumed = 0;
+                try
                 {
-                    size_t consumed = 0;
-                    // TODO: catch std::invalid_argument?
-                    mSensorCovariance(idx1, idx2) =
-                            std::stod(remainder, &consumed);
-                    remainder = remainder.substr(consumed);
-                    consumePrefix(remainder, ",");
+                    terms.push_back(std::stod(remainder, &consumed));
+                }
+                catch (std::invalid_argument& e)
+                {
+                    throw csm::Error(csm::Error::INVALID_SENSOR_MODEL_STATE,
+                                     "Cannot convert integer in state string: " + std::string(e.what()),
+                                     "SIXSensorModelState::initializeFromString");
+                }
+
+                remainder = remainder.substr(consumed);
+                consumePrefix(remainder, ",");
+            }
+
+            mNumCovariances = (int)sqrt(terms.size());
+            if (terms.size() != mNumCovariances * mNumCovariances)
+                throw csm::Error(csm::Error::INVALID_SENSOR_MODEL_STATE,
+                                "Invalid sensor model state: invalid cov count",
+                                "SIXSensorModelState::initializeFromString");
+
+            mParameterCovariance.scale(0);
+            size_t idx = 0;
+            for (size_t idx1 = 0; idx1 < mNumCovariances; idx1++)
+            {
+                for (size_t idx2 = 0; idx2 < mNumCovariances; idx2++)
+                {
+                    mParameterCovariance(idx1, idx2) = terms[idx++];
                 }
             }
             consumePrefix(remainder, " ");
         }
-        else if (remainder.rfind("<", 0) == 0)
+        else if (startsWith(remainder, "<"))
         {
             return remainder;
         }
@@ -174,7 +266,7 @@ std::string SIXSensorModelState::initializeFromString(
         {
             throw csm::Error(csm::Error::INVALID_SENSOR_MODEL_STATE,
                              "Invalid sensor model state: unrecognized text",
-                             "SICDSensorModel::replaceModelStateImpl");
+                             "SIXSensorModelState::initializeFromString");
         }
     }
 }
@@ -182,7 +274,7 @@ std::string SIXSensorModelState::initializeFromString(
 std::string SIXSensorModelState::toString() const
 {
     std::string adj_params;
-    for (size_t paramIdx = 0; paramIdx < scene::AdjustableParams::NUM_PARAMS;
+    for (size_t paramIdx = 0; paramIdx < MAX_NUM_PARAMS;
          paramIdx++)
     {
         switch (mAdjustableTypes[paramIdx])
@@ -204,18 +296,19 @@ std::string SIXSensorModelState::toString() const
     }
 
     std::string cov;
-    for (size_t idx1 = 0; idx1 < scene::AdjustableParams::NUM_PARAMS; idx1++)
+    for (size_t idx1 = 0; idx1 < MAX_NUM_PARAMS; idx1++)
     {
-        for (size_t idx2 = 0; idx2 < scene::AdjustableParams::NUM_PARAMS;
+        for (size_t idx2 = 0; idx2 < MAX_NUM_PARAMS;
              idx2++)
         {
-            cov += FmtX("%.18g,", mSensorCovariance(idx1, idx2));
+            cov += FmtX("%.18g,", mParameterCovariance(idx1, idx2));
         }
     }
 
-    return std::string(" ") + ADJ_PARAMS_TAG + adj_params + std::string(" ") +
-            IID_TAG + std::to_string(mDatasetName.length()) + std::string(":") +
-            mDatasetName + std::string(" ") + COV_TAG + cov;
+    return std::string(" ") + VER_TAG + std::to_string(mStateVersion) +
+           std::string(" ") + ADJ_PARAMS_TAG + adj_params +
+           std::string(" ") + IID_TAG + std::to_string(mDatasetName.length()) + std::string(":") + mDatasetName +
+           std::string(" ") + COV_TAG + cov;
 }
 
 }

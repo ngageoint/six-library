@@ -1,24 +1,24 @@
 /* =========================================================================
-* This file is part of the CSM SICD Plugin
-* =========================================================================
-*
-* (C) Copyright 2004 - 2025, Arka Group, L.P.
-*
-* The CSM SICD Plugin is free software; you can redistribute it and/or modify
-* it under the terms of the GNU Lesser General Public License as published by
-* the Free Software Foundation; either version 3 of the License, or
-* (at your option) any later version.
-*
-* This program is distributed in the hope that it will be useful,
-* but WITHOUT ANY WARRANTY; without even the implied warranty of
-* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-* GNU Lesser General Public License for more details.
-*
-* You should have received a copy of the GNU Lesser General Public
-* License along with this program; if not,
-* see <http://www.gnu.org/licenses/>.
-*
-*/
+ * This file is part of the CSM SICD Plugin
+ * =========================================================================
+ *
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
+ *
+ * The CSM SICD Plugin is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this program; if not,
+ * see <http://www.gnu.org/licenses/>.
+ *
+ */
 
 #define SIX_CSM_LIBRARY
 
@@ -39,8 +39,8 @@ namespace six
 namespace CSM
 {
 const char SIXPlugin::PLUGIN_NAME[] = "SIX";
-const char SIXPlugin::MANUFACTURER[] = "Arka";
-const char SIXPlugin::RELEASE_DATE[] = "20250301";
+const char SIXPlugin::MANUFACTURER[] = "CACI";
+const char SIXPlugin::RELEASE_DATE[] = SIX_RELEASE_DATE;
 const size_t SIXPlugin::SICD_MODEL_INDEX;
 const size_t SIXPlugin::SIDD_MODEL_INDEX;
 const size_t SIXPlugin::SIDD_POLY_MODEL_INDEX;
@@ -108,17 +108,18 @@ std::string SIXPlugin::getModelFamily(size_t modelIndex) const
 
 csm::Version SIXPlugin::getModelVersion(const std::string& modelName) const
 {
+    csm::Version version(SIX_VERSION_MAJOR, SIX_VERSION_MINOR, SIX_VERSION_PATCH);
     if (modelName == SICDSensorModel::NAME)
     {
-        return SICDSensorModel::VERSION;
+        return version;
     }
     else if (modelName == SIDDSensorModel::NAME)
     {
-        return SIDDSensorModel::VERSION;
+        return version;
     }
     else if (modelName == SIDDPolySensorModel::NAME)
     {
-        return SIDDPolySensorModel::VERSION;
+        return version;
     }
     else
     {
@@ -197,7 +198,34 @@ bool SIXPlugin::canModelBeConstructedFromISD(const csm::Isd& imageSupportData,
     }
     else if (format == "FILENAME")
     {
-        // Note: this case has not been tested
+        const auto extension = std::filesystem::path(imageSupportData.filename()).extension().string();
+        if (str::eq(extension, ".xml"))
+        {
+            io::FileInputStream xmlStream(imageSupportData.filename());
+            char buf[1024];
+            sys::SSize_T count = xmlStream.read(buf, 1023);
+            if (count == -1)
+            {
+                return false;
+            }
+            buf[count] = 0;
+
+            // This may not be the most robust check but this is not an advertised capability
+            if (modelDataType == six::DataType::COMPLEX && str::contains(buf, "<SICD"))
+            {
+                return true;
+            }
+            if (modelName == SIDDSensorModel::NAME && str::contains(buf, "<SIDD"))
+            {
+                return true;
+            }
+            if (modelName == SIDDPolySensorModel::NAME && str::contains(buf, "<SIDD"))
+            {
+                return true;
+            }
+            return false;
+        }
+
         six::NITFReadControl readControl;
         try
         {

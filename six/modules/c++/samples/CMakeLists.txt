@@ -30,6 +30,8 @@ add_sample(test_create_sidd_with_compressed_byte_provider   cli-c++ six.sidd-c++
 add_sample(test_dump_images                     cli-c++ six.sicd-c++ six.sidd-c++ sio.lite-c++)
 add_sample(test_extract_xml                     cli-c++ nitf-c++ xml.lite-c++)
 add_sample(test_image_to_scene                  six.sicd-c++ six.sidd-c++)
+add_sample(test_sensitivity_matrices            six.sicd-c++ six.sidd-c++)
+add_sample(test_error_statistics                six.sicd-c++ six.sidd-c++)
 add_sample(test_large_offset                    six.sicd-c++ six.sidd-c++ io-c++ mem-c++)
 add_sample(test_parse_xml                       six.sicd-c++ six.sidd-c++)
 add_sample(test_six_xml_parsing                 six.sicd-c++ six.sidd-c++)

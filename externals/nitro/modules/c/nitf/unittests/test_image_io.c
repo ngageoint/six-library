@@ -184,7 +184,7 @@ static uint8_t** allocateBands(size_t numBands, size_t bytesPerBand)
 
     for (bandIndex = 0; bandIndex < numBands; ++bandIndex)
     {
-        bands[bandIndex] = (uint8_t*)calloc(sizeof(uint8_t), bytesPerBand + 1);
+        bands[bandIndex] = (uint8_t*)calloc(bytesPerBand + 1, sizeof(uint8_t));
         if (bands[bandIndex] == NULL)
         {
             success = 0;

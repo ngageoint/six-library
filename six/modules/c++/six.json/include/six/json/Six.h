@@ -2,7 +2,7 @@
  * This file is part of six.json-c++
  * =========================================================================
  *
- * (C) Copyright 2025 ARKA Group, L.P. All rights reserved
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six.json-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -109,7 +109,7 @@ namespace six
         corners.lowerRight = j["lrlc"].template get<T>();
         corners.lowerLeft = j["lrfc"].template get<T>();
     }
-    
+
     template<typename BasicJsonType>
     void to_json(BasicJsonType& j, const six::SCPType& scp)
     {
@@ -128,7 +128,7 @@ namespace six
 
     NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(CollectionInformation, collectorName, illuminatorName, coreName, collectType, radarMode, radarModeID, releaseInfo, countryCodes, parameters)
     NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SCP, ecf, llh)
-    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GeoInfo, name, geoInfos, desc, geometryLatLon)
+    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(GeoInfo, name, geoInfos, desc, point, line, polygon)
     NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ReferencePoint, ecef, rowCol, name)
     NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(PosVelError, p1, p2, p3, v1, v2, v3, corrCoefs, positionDecorr)
     NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RadarSensor, rangeBias, clockFreqSF, transmitFreqSF, rangeBiasDecorr)

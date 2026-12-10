@@ -2,7 +2,7 @@
  * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -269,6 +269,38 @@ bool XMLParser::parseString(const xml::lite::Element& element, std::u8string& va
 bool XMLParser::parseOptionalString(const xml::lite::Element& parent, const std::string& tag, std::string& value) const
 {
     return mXmlLite.parseOptionalString(parent, tag, value);
+}
+
+// Retrieve a list of elements with a given tag.  Requires the "size" attribute
+// on the parent element and each child to have an "index" attribute.  Indices
+// are 1-based.  Throws an exception if an index is missing or duplicated.
+void XMLParser::getSortedElementList(const xml::lite::Element& elem, const std::string& tag, std::vector<XMLElem>& list, size_t expected)
+{
+    size_t size = expected ? expected : str::toType<size_t>(elem.getAttributes().getValue("size"));
+
+    std::vector<XMLElem> unsorted;
+    elem.getElementsByTagName(tag, unsorted);
+
+    std::set<size_t> seen;
+    list.resize(size);
+    for (const auto& it : unsorted)
+    {
+        size_t index = str::toType<size_t>(it->getAttributes().getValue("index"));
+        if (seen.count(index))
+        {
+            throw except::Exception(Ctxt(FmtX("Duplicate \"index\" attribute for element \"%s\": index=%d", tag, index)));
+        }
+        if (index == 0 || index > list.size())
+        {
+            throw except::Exception(Ctxt(FmtX("Invalid \"index\" attribute for element \"%s\": size=%d, index=%d", tag, size, index)));
+        }
+        list.at(index - 1) = it;
+        seen.insert(index);
+    }
+    if (seen.size() != size)
+    {
+        throw except::Exception(Ctxt(FmtX("Missing one or more elements from counted list of elements \"%s\"", tag)));
+    }
 }
 
 }

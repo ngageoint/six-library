@@ -2,7 +2,7 @@
  * This file is part of cphd-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2019, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * cphd-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -125,21 +125,19 @@ std::unique_ptr<xml::lite::Document> CPHDXMLControl::toXMLImpl(const Metadata& m
 
 /* FROM XML */
 std::unique_ptr<Metadata> CPHDXMLControl::fromXML(const std::string& xmlString,
-                                     const std::vector<std::string>& schemaPaths_)
+                                     const std::vector<std::string>& schemaPaths)
 {
-    const auto schemaPaths = sys::convertPaths(schemaPaths_);
     return fromXML(str::u8FromNative(xmlString), schemaPaths);
 }
 std::unique_ptr<Metadata> CPHDXMLControl::fromXML(const std::u8string& xmlString,
-    const std::vector<std::filesystem::path>& schemaPaths)
+    const std::vector<std::string>& schemaPaths)
 {
     io::U8StringStream stringStream;
     stringStream.write(xmlString);
     six::MinidomParser parser;
     parser.preserveCharacterData(true);
     parser.parse(stringStream);
-    auto result = fromXML(parser.getDocument(), schemaPaths);
-    return std::make_unique<Metadata>(std::move(result));
+    return fromXML(&parser.getDocument(), schemaPaths);
 }
 
 std::unique_ptr<Metadata> CPHDXMLControl::fromXML(const xml::lite::Document* doc,
@@ -150,14 +148,6 @@ std::unique_ptr<Metadata> CPHDXMLControl::fromXML(const xml::lite::Document* doc
         six::XMLControl::validate(doc, schemaPaths, mLog);
     }
     return fromXMLImpl(doc);
-}
-Metadata CPHDXMLControl::fromXML(const xml::lite::Document& doc, const std::vector<std::filesystem::path>& schemaPaths)
-{
-    const auto schemaPaths_ = sys::convertPaths(schemaPaths);
-    auto result = fromXML(&doc, schemaPaths_);
-
-    auto retval = std::move(*(result.release()));
-    return retval;
 }
 
 std::unique_ptr<Metadata> CPHDXMLControl::fromXMLImpl(const xml::lite::Document* doc)

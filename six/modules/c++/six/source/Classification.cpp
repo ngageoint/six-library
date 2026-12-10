@@ -2,7 +2,7 @@
  * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -31,7 +31,7 @@ bool six::Classification::isUnclassified() const
         return true;
     }
 
-    // There could be French text first: "NON CLASSIFIÉ / UNCLASSIFIED"
+    // There could be French text first: "NON CLASSIFIÃ‰ / UNCLASSIFIED"
     if (level.find("UNCLASS") != std::string::npos)
     {
         return true;

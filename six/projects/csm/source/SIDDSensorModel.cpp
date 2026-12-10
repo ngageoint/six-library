@@ -1,24 +1,24 @@
 /* =========================================================================
-* This file is part of the CSM SICD Plugin
-* =========================================================================
-*
-* (C) Copyright 2004 - 2025, Arka Group, L.P.
-*
-* The CSM SICD Plugin is free software; you can redistribute it and/or modify
-* it under the terms of the GNU Lesser General Public License as published by
-* the Free Software Foundation; either version 3 of the License, or
-* (at your option) any later version.
-*
-* This program is distributed in the hope that it will be useful,
-* but WITHOUT ANY WARRANTY; without even the implied warranty of
-* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-* GNU Lesser General Public License for more details.
-*
-* You should have received a copy of the GNU Lesser General Public
-* License along with this program; if not,
-* see <http://www.gnu.org/licenses/>.
-*
-*/
+ * This file is part of the CSM SICD Plugin
+ * =========================================================================
+ *
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
+ *
+ * The CSM SICD Plugin is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation; either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this program; if not,
+ * see <http://www.gnu.org/licenses/>.
+ *
+ */
 #include <six/csm/SIDDSensorModel.h>
 
 #include <assert.h>
@@ -39,9 +39,6 @@ namespace six
 {
 namespace CSM
 {
-// The VERSION field should be kept in sync with that in SICDSensorModel.  The
-// SICD version is used to determine the filename for cmake builds.
-const csm::Version SIDDSensorModel::VERSION(1, 2, 0);
 const char SIDDSensorModel::NAME[] = "SIDD_SENSOR_MODEL";
 
 SIDDSensorModel::SIDDSensorModel()
@@ -119,87 +116,96 @@ void SIDDSensorModel::initializeFromFile(const std::string& pathname,
         six::XMLControlRegistry xmlRegistry;
         xmlRegistry.addCreator<six::sidd::DerivedXMLControl>();
 
-        // create a reader and load the file
-        six::NITFReadControl reader;
-        reader.setXMLControlRegistry(&xmlRegistry);
-        reader.load(pathname, mSchemaDirs);
-
-        // SIDD files can store one or multiple products, each of which is
-        // stored as one or more segments.  Multiple segments are created for a
-        // product when a NITF field limit would otherwise be exceeded.  The
-        // IID1 field of the NITF image segment subheader is used to identify
-        // which XML DES is associated with which image segment.
-
-        // imageIndex is the 0-based index of the NITF image segment to create a
-        // model for.  We locate the correct image subheader, read its IID1
-        // field, and decode it.  The IID1 field should be in the format
-        // SIDDxxxyyy, where xxx is a 1-based counter of unique products, and
-        // yyy is a 1-based counter of segments within a product.
-
-        // The SIDD file only stores one copy of the XML DES for each product,
-        // regardless of how many segments it may be broken into.  The SIDD XML
-        // DES segments are stored in order, and are stored before any other
-        // type of DES.  So the xxx component of the IID1 field gives the
-        // 1-based index of the XML DES associated with the NITF image segment.
-
-        const auto container = reader.getContainer();
-        if (container->getDataType() != six::DataType::DERIVED)
+        const auto extension = std::filesystem::path(pathname).extension().string();
+        if (str::eq(extension, ".xml"))
         {
-            throw csm::Error(csm::Error::SENSOR_MODEL_NOT_CONSTRUCTIBLE,
-                             "Not a SIDD.  Did not find a SIDD DES.",
-                             "SIDDSensorModel::initializeFromFile");
+            logging::NullLogger log;
+            mData = six::sidd::Utilities::parseDataFromFile(pathname, mSchemaDirs, log);
         }
-
-        const nitf::List images = reader.getRecord().getImages();
-        size_t index = 0;
-        std::string iid1;
-        bool found = false;
-        for (nitf::ImageSegment segment : images)
+        else
         {
-            if (index == imageIndex)
+            // create a reader and load the file
+            six::NITFReadControl reader;
+            reader.setXMLControlRegistry(&xmlRegistry);
+            reader.load(pathname, mSchemaDirs);
+
+            // SIDD files can store one or multiple products, each of which is
+            // stored as one or more segments.  Multiple segments are created for a
+            // product when a NITF field limit would otherwise be exceeded.  The
+            // IID1 field of the NITF image segment subheader is used to identify
+            // which XML DES is associated with which image segment.
+
+            // imageIndex is the 0-based index of the NITF image segment to create a
+            // model for.  We locate the correct image subheader, read its IID1
+            // field, and decode it.  The IID1 field should be in the format
+            // SIDDxxxyyy, where xxx is a 1-based counter of unique products, and
+            // yyy is a 1-based counter of segments within a product.
+
+            // The SIDD file only stores one copy of the XML DES for each product,
+            // regardless of how many segments it may be broken into.  The SIDD XML
+            // DES segments are stored in order, and are stored before any other
+            // type of DES.  So the xxx component of the IID1 field gives the
+            // 1-based index of the XML DES associated with the NITF image segment.
+
+            const auto container = reader.getContainer();
+            if (container->getDataType() != six::DataType::DERIVED)
             {
-                iid1 = segment.getSubheader().imageId();
-                found = true;
-                break;
+                throw csm::Error(csm::Error::SENSOR_MODEL_NOT_CONSTRUCTIBLE,
+                                "Not a SIDD.  Did not find a SIDD DES.",
+                                "SIDDSensorModel::initializeFromFile");
             }
-            index++;
-        }
-        if (!found)
-        {
-            throw csm::Error(csm::Error::SENSOR_MODEL_NOT_CONSTRUCTIBLE,
-                             "Requested IMAGE_INDEX " +
-                                     std::to_string(imageIndex) +
-                                     " but only have " + std::to_string(index) +
-                                     " image subheaders",
-                             "SIDDSensorModel::initializeFromFile");
-        }
-        size_t desIndex = extractDesIndexFromIID1(iid1);
 
-        size_t numSIDD = 0;
-        for (size_t idx = 0; idx < container->size(); idx++)
-        {
-            // The SIDD DESs appear first so stop counting if we encounter a
-            // non-SIDD DES
-            if (container->getData(desIndex)->getDataType() !=
-                six::DataType::DERIVED)
+            const nitf::List images = reader.getRecord().getImages();
+            size_t index = 0;
+            std::string iid1;
+            bool found = false;
+            for (nitf::ImageSegment segment : images)
             {
-                break;
+                if (index == imageIndex)
+                {
+                    iid1 = segment.getSubheader().imageId();
+                    found = true;
+                    break;
+                }
+                index++;
             }
-            numSIDD++;
-        }
-        if (numSIDD < desIndex + 1)
-        {
-            throw csm::Error(csm::Error::SENSOR_MODEL_NOT_CONSTRUCTIBLE,
-                             "Found " + std::to_string(numSIDD) +
-                                     " SIDD DES segments but need DES index " +
-                                     std::to_string(desIndex),
-                             "SIDDSensorModel::initializeFromFile");
-        }
+            if (!found)
+            {
+                throw csm::Error(csm::Error::SENSOR_MODEL_NOT_CONSTRUCTIBLE,
+                                "Requested IMAGE_INDEX " +
+                                        std::to_string(imageIndex) +
+                                        " but only have " + std::to_string(index) +
+                                        " image subheaders",
+                                "SIDDSensorModel::initializeFromFile");
+            }
+            size_t desIndex = extractDesIndexFromIID1(iid1);
 
-        six::Data* const data = container->getData(desIndex);
+            size_t numSIDD = 0;
+            for (size_t idx = 0; idx < container->size(); idx++)
+            {
+                // The SIDD DESs appear first so stop counting if we encounter a
+                // non-SIDD DES
+                if (container->getData(desIndex)->getDataType() !=
+                    six::DataType::DERIVED)
+                {
+                    break;
+                }
+                numSIDD++;
+            }
+            if (numSIDD < desIndex + 1)
+            {
+                throw csm::Error(csm::Error::SENSOR_MODEL_NOT_CONSTRUCTIBLE,
+                                "Found " + std::to_string(numSIDD) +
+                                        " SIDD DES segments but need DES index " +
+                                        std::to_string(desIndex),
+                                "SIDDSensorModel::initializeFromFile");
+            }
 
-        // Cast it and grab a copy
-        mData.reset(reinterpret_cast<six::sidd::DerivedData*>(data->clone()));
+            six::Data* const data = container->getData(desIndex);
+
+            // Cast it and grab a copy
+            mData.reset(reinterpret_cast<six::sidd::DerivedData*>(data->clone()));
+        }
 
         // get xml as string for sensor model state
         mXmlString = six::toXMLString_(mData.get(), &xmlRegistry);
@@ -386,11 +392,6 @@ bool SIDDSensorModel::containsDerivedDES(const csm::Nitf21Isd& isd,
     }
 
     return false;
-}
-
-csm::Version SIDDSensorModel::getVersion() const
-{
-    return VERSION;
 }
 
 std::string SIDDSensorModel::getModelName() const

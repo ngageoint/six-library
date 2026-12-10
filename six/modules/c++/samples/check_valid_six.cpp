@@ -2,7 +2,7 @@
  * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -88,6 +88,8 @@ std::vector<std::string> getPathnames(const std::string& dirname)
     extensions.push_back(".nitf");
     extensions.push_back(".ntf");
     extensions.push_back(".xml");
+    extensions.push_back(".sicd");
+    extensions.push_back(".sidd");
 
     return sys::FileFinder::search(ExtensionsPredicate(extensions),
                                    std::vector<std::string>(1, dirname),

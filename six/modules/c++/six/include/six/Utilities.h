@@ -2,7 +2,7 @@
  * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -174,7 +174,7 @@ void loadXmlDataContentHandler(FILE* log);
  * \return Data representation of 'xmlStream'
  */
 SIX_SIX_API std::unique_ptr<Data> parseData(const XMLControlRegistry& xmlReg,
-                              ::io::InputStream& xmlStream, 
+                              ::io::InputStream& xmlStream,
                               DataType dataType,
                               const std::vector<std::string>& schemaPaths,
                               logging::Logger& log);
@@ -278,7 +278,7 @@ std::unique_ptr<Data> parseDataFromString(const XMLControlRegistry& xmlReg,
     logging::Logger* pLogger = nullptr);
 
 SIX_SIX_API void getErrors(const ErrorStatistics* errorStats,
-               const types::RgAz<double>& sampleSpacing,
+               double grazeAngDeg,
                scene::Errors& errors);
 
 /*

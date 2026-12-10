@@ -2,7 +2,7 @@
  * This file is part of the CSM SICD Plugin
  * =========================================================================
  *
- * (C) Copyright 2004 - 2025, Arka Group, L.P.
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * The CSM SICD Plugin is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -46,7 +46,6 @@ namespace CSM
 class SIDDSensorModel : public SIXSensorModel
 {
 public:
-    static const csm::Version VERSION;
     static const char NAME[];
 
     /**
@@ -73,19 +72,12 @@ public:
                                    bool rigorousProjectionModel);
 
 public: // Model methods
-    /*
-     * Returns the version of the sensor model
-     *
-     * \return The version of the sensor model
-     */
-    virtual csm::Version getVersion() const;
-
     /**
      * Returns a string indicating the name of the sensor model.
      *
      * \return Name of the sensor model
      */
-    virtual std::string getModelName() const;
+    std::string getModelName() const override;
 
     /**
      * Returns a character string that identifies the sensor, the model type,
@@ -93,7 +85,7 @@ public: // Model methods
      *
      * \return String that contains the pedigree information
      */
-    virtual std::string getPedigree() const;
+    std::string getPedigree() const override;
 
     /**
      * Returns imageId, a unique identifier associated with the given
@@ -101,7 +93,7 @@ public: // Model methods
      *
      * \return String that contains the image identifier
      */
-    virtual std::string getImageIdentifier() const;
+    std::string getImageIdentifier() const override;
 
     /**
      * Sets a unique identifier for the image to which the sensor model pertains
@@ -109,8 +101,8 @@ public: // Model methods
      * \param[in]  imageId   String that contains the image identifier
      * \param[out] warnings  Unused
      */
-    virtual void setImageIdentifier(const std::string& imageId,
-                                    csm::WarningList* warnings);
+    void setImageIdentifier(const std::string& imageId,
+                            csm::WarningList* warnings) override;
 
     /**
      * Returns which sensor was used to acquire the image.  This is meant to
@@ -118,7 +110,7 @@ public: // Model methods
      *
      * \return String that contains the sensor identifier
      */
-    virtual std::string getSensorIdentifier() const;
+    std::string getSensorIdentifier() const override;
 
     /**
      * Returns which platform was used to acquire the image.  This is meant to
@@ -126,7 +118,7 @@ public: // Model methods
      *
      * \return String that contains the platform identifier
      */
-    virtual std::string getPlatformIdentifier() const;
+    std::string getPlatformIdentifier() const override;
 
     /**
      * Returns an identifier that uniquely identifies a collection activity by a
@@ -134,14 +126,14 @@ public: // Model methods
      *
      * \return String that contains the collection identifier
      */
-    virtual std::string getCollectionIdentifier() const;
+    std::string getCollectionIdentifier() const override;
 
     /*
      * Returns a description of the sensor mode
      *
      * \return A description of the sensor mode
      */
-    virtual std::string getSensorMode() const;
+    std::string getSensorMode() const override;
 
 public: // RasterGM methods
     /**
@@ -150,7 +142,7 @@ public: // RasterGM methods
     * offset to the chip.
     * \return starting coordinate for the imaging operation
     */
-   virtual csm::ImageCoord getImageStart() const;
+   csm::ImageCoord getImageStart() const override;
 
     /**
      * Returns the number of lines and samples in full image space pixels for
@@ -158,7 +150,7 @@ public: // RasterGM methods
      *
      * \return The size of the entire SICD
      */
-    virtual csm::ImageVector getImageSize() const;
+    csm::ImageVector getImageSize() const override;
 
     /**
      * Returns ErrorStatistics, if any.
@@ -170,9 +162,9 @@ protected:
 
     void initializeFromISD(const csm::Isd& isd);
 
-    virtual six::DateTime getReferenceDateAndTimeImpl() const;
+    six::DateTime getReferenceDateAndTimeImpl() const override;
 
-    virtual std::string getXmlString() const
+    std::string getXmlString() const override
     {
         return mXmlString;
     }
@@ -180,9 +172,9 @@ protected:
     void replaceModelStateImpl(const std::string& sensorModelState);
 
 private:
-    virtual types::RowCol<double> fromPixel(const csm::ImageCoord& pos) const;
+    types::RowCol<double> fromPixel(const csm::ImageCoord& pos) const override;
 
-    virtual types::RowCol<double> toPixel(const types::RowCol<double>& pos) const;
+    types::RowCol<double> toPixel(const types::RowCol<double>& pos) const override;
 
     const six::sidd::MeasurableProjection* getProjection() const;
 
@@ -192,7 +184,7 @@ private:
 
     virtual void reinitialize(SIXSensorModelState& modelState);
 
-    virtual types::RowCol<double> getSampleSpacing() const;
+    types::RowCol<double> getSampleSpacing() const override;
 
     size_t extractDesIndexFromIID1(const std::string& iid1);
 

@@ -29,8 +29,10 @@ def configure(conf):
         winRegex = r'win32'
         if re.match(linuxRegex, sys.platform):
             platformName = 'linux'
+            pluginSuffix = ''
         elif re.match(solarisRegex, sys.platform):
             platformName = 'solaris'
+            pluginSuffix = ''
         elif re.match(winRegex, sys.platform):
             # NOTE: When there are multiple versions of VS installed, even if you
             #       run in the VS command prompt that puts that version of VS first
@@ -42,12 +44,13 @@ def configure(conf):
             #       For example, if you're building with VS 2008 Express, use:
             #       --enable-32bit "--msvc_version=msvc 9.0Exp"
             platformName = 'winVC' + str(conf.env['MSVC_VERSION']).replace('.', '')
+            pluginSuffix = '[U]'
         else:
             raise Errors.WafError('Unsupported platform %s' % sys.platform)
 
         pluginVersion = '120'
         csmVersion = Options.options.csm_version.replace('.', '')
-        conf.env['SIX_CSM_PLATFORM_NAME'] = 'SIX_SAR_ARKA_' + pluginVersion + '_' + platformName + '_CSM' + csmVersion
+        conf.env['SIX_CSM_PLATFORM_NAME'] = 'SIX_SAR_CACI_' + pluginVersion + '_' + platformName + '_CSM' + csmVersion + pluginSuffix
 
 def build(bld):
     if 'SIX_CSM_PLATFORM_NAME' in bld.env:

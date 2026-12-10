@@ -2,7 +2,7 @@
  * This file is part of six-c++
  * =========================================================================
  *
- * (C) Copyright 2004 - 2014, MDA Information Systems LLC
+ * (C) Copyright 2004 - 2026, The Stratagem Group, LLC, a CACI, INC. - FEDERAL Company
  *
  * six-c++ is free software; you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -97,6 +97,29 @@ struct SIX_SIX_API SICommonXMLParser : public XMLParser
     XMLElem createLatLonAlt(const std::string& name, const LatLonAlt& value,
             XMLElem parent = nullptr) const;
 
+    template<size_t M, size_t N>
+    XMLElem createMatrix(const std::string& name, const std::string& uri,
+            const math::linear::MatrixMxN<M,N>& matrix, XMLElem parent = nullptr) const
+    {
+        xml::lite::AttributeNode node;
+        XMLElem matrixXML = newElement(name, uri, parent);
+        setAttribute(matrixXML, "size1", M);
+        setAttribute(matrixXML, "size2", N);
+
+        for (size_t ii = 0; ii < M; ii++)
+        {
+            for (size_t jj = 0; jj < N; jj++)
+            {
+                XMLElem entryXML = createDouble("Entry", getSICommonURI(),
+                                                matrix[ii][jj], matrixXML);
+                setAttribute(entryXML, "index1", ii + 1);
+                setAttribute(entryXML, "index2", jj + 1);
+            }
+        }
+
+        return matrixXML;
+    }
+
     XMLElem createPoly1D(const std::string& name, const std::string& uri,
             const Poly1D& poly1D, XMLElem parent = nullptr) const;
     XMLElem createPoly2D(const std::string& name, const std::string& uri,
@@ -137,6 +160,38 @@ struct SIX_SIX_API SICommonXMLParser : public XMLParser
                                   const std::string& cornerName,
                                   const LatLonCorners& corners,
                                   XMLElem parent) const;
+
+    template<size_t M, size_t N>
+    void parseMatrix(const xml::lite::Element* matrixXML,
+                     math::linear::MatrixMxN<M,N>& matrix) const
+    {
+        const auto size1 = str::toType<int>(matrixXML->getAttributes().getValue("size1"));
+        const auto size2 = str::toType<int>(matrixXML->getAttributes().getValue("size2"));
+
+        if (size1 != M || size2 != N)
+        {
+            throw except::Exception(Ctxt("Matrix [" +
+                matrixXML->getParent()->getLocalName() +
+                "] does not match expected fixed size"));
+        }
+
+        // Zero-valued coefficients do not need to be specified.  Zeroize the
+        // matrix to ensure these are set correctly.
+        matrix.scale(0.0);
+
+        std::vector<XMLElem> entriesXML;
+        matrixXML->getElementsByTagName("Entry", entriesXML);
+        for (const auto entry : entriesXML)
+        {
+            const auto index1 = str::toType<size_t>(entry->getAttributes().getValue("index1"));
+            const auto index2 = str::toType<size_t>(entry->getAttributes().getValue("index2"));
+            if (index1 <= 0 || index1 > M || index2 <= 0 || index2 > N)
+            {
+                throw except::Exception(Ctxt("Matrix entry index out of bounds"));
+            }
+            parseDouble(entry, matrix[gsl::narrow<size_t>(index1 - 1)][index2 - 1]);
+        }
+    }
 
     void parsePoly1D(const xml::lite::Element* polyXML, Poly1D& poly1D) const;
     void parsePoly2D(const xml::lite::Element* polyXML, Poly2D& poly2D) const;

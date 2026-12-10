@@ -28,7 +28,6 @@
 #include "six/sicd/Antenna.h"
 #include "six/sicd/AreaPlaneUtility.h"
 #include "six/sicd/ComplexData.h"
-#include "six/sicd/ComplexDataBuilder.h"
 #include "six/sicd/ComplexXMLControl.h"
 #include "six/sicd/CropUtils.h"
 #include "six/sicd/Functor.h"
