@@ -162,7 +162,18 @@ DirectionParameters::calculateWeightFunction() const
     }
     if (windowName == "KAISER")
     {
-        return std::make_unique<Kaiser>(double(weightType->parameters[0]));
+        if (weightType->parameters.empty() || weightType->parameters[0].str().empty())
+        {
+            return nullptr;
+        }
+        try
+        {
+            return std::make_unique<Kaiser>(double(weightType->parameters[0]));
+        }
+        catch (const except::BadCastException&)
+        {
+            return nullptr;
+        }
     }
 
     return nullptr;
@@ -325,11 +336,24 @@ bool DirectionParameters::validate(const ImageData& imageData,
         else
         {
             messageBuilder.str("");
-            messageBuilder << "Unrecognized weighting description" << std::endl
-                << "WeightType.WindowName: "
-                << weightType->windowName << std::endl;
-            log.warn(messageBuilder.str());
-            valid = false;
+            std::string windowName(weightType->windowName);
+            str::upper(windowName);
+            if (windowName == "KAISER")
+            {
+                messageBuilder << "KAISER window weights not verified: no BETA parameter was found or it could not be parsed"
+                    << std::endl
+                    << "WeightType.WindowName: "
+                    << weightType->windowName << std::endl;
+                log.warn(messageBuilder.str());
+            }
+            else
+            {
+                messageBuilder << "Unrecognized weighting description" << std::endl
+                    << "WeightType.WindowName: "
+                    << weightType->windowName << std::endl;
+                log.warn(messageBuilder.str());
+                valid = false;
+            }
         }
     }
 

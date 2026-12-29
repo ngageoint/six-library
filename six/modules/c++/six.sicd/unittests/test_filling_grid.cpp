@@ -20,6 +20,7 @@
 */
 
 #include <import/six/sicd.h>
+#include <logging/MemoryHandler.h>
 #include "TestCase.h"
 
 TEST_CASE(DerivedDeltaKsNoImageData)
@@ -106,6 +107,100 @@ TEST_CASE(KaiserWindow)
     TEST_ASSERT_ALMOST_EQ(row.weights[10], .001442113);
     TEST_ASSERT_ALMOST_EQ(row.weights[300], .865089423);
     TEST_ASSERT_ALMOST_EQ(row.weights[460], .023764757);
+}
+
+TEST_CASE(KaiserWindowMissingParameter)
+{
+    six::sicd::DirectionParameters row;
+    row.weightType.reset(new six::sicd::WeightType());
+    row.weightType->windowName = "KAISER";
+
+    six::sicd::ImageData imageData;
+    row.fillDerivedFields(imageData);
+    TEST_ASSERT(row.weights.empty());
+}
+
+TEST_CASE(KaiserWindowUnparseableParameter)
+{
+    six::sicd::DirectionParameters row;
+    row.weightType.reset(new six::sicd::WeightType());
+    row.weightType->windowName = "KAISER";
+    six::Parameter param;
+    param.setName("BETA");
+    param.setValue("not-a-number");
+    row.weightType->parameters.push_back(param);
+
+    six::sicd::ImageData imageData;
+    row.fillDerivedFields(imageData);
+    TEST_ASSERT(row.weights.empty());
+}
+
+TEST_CASE(KaiserWindowMissingParameterValidate)
+{
+    six::sicd::DirectionParameters row;
+    row.deltaK1 = -0.5;
+    row.deltaK2 = 0.5;
+    row.impulseResponseBandwidth = 1.0;
+    row.sampleSpacing = 1.0;
+    row.weightType.reset(new six::sicd::WeightType());
+    row.weightType->windowName = "KAISER";
+
+    six::sicd::ImageData imageData;
+    logging::MemoryHandler memoryHandler;
+    logging::Logger logger;
+    logger.addHandler(&memoryHandler);
+
+    TEST_ASSERT(row.validate(imageData, logger));
+
+    const auto& warnings =
+        memoryHandler.getLogs(logging::LogLevel::LOG_WARNING);
+    bool sawKaiserWarning = false;
+    for (const auto& warning : warnings)
+    {
+        if (warning.find("KAISER window weights not verified")
+                != std::string::npos)
+        {
+            sawKaiserWarning = true;
+            break;
+        }
+    }
+    TEST_ASSERT(sawKaiserWarning);
+}
+
+TEST_CASE(KaiserWindowUnparseableParameterValidate)
+{
+    six::sicd::DirectionParameters row;
+    row.deltaK1 = -0.5;
+    row.deltaK2 = 0.5;
+    row.impulseResponseBandwidth = 1.0;
+    row.sampleSpacing = 1.0;
+    row.weightType.reset(new six::sicd::WeightType());
+    row.weightType->windowName = "KAISER";
+    six::Parameter param;
+    param.setName("BETA");
+    param.setValue("not-a-number");
+    row.weightType->parameters.push_back(param);
+
+    six::sicd::ImageData imageData;
+    logging::MemoryHandler memoryHandler;
+    logging::Logger logger;
+    logger.addHandler(&memoryHandler);
+
+    TEST_ASSERT(row.validate(imageData, logger));
+
+    const auto& warnings =
+        memoryHandler.getLogs(logging::LogLevel::LOG_WARNING);
+    bool sawKaiserWarning = false;
+    for (const auto& warning : warnings)
+    {
+        if (warning.find("KAISER window weights not verified")
+                != std::string::npos)
+        {
+            sawKaiserWarning = true;
+            break;
+        }
+    }
+    TEST_ASSERT(sawKaiserWarning);
 }
 
 TEST_CASE(FillUnitVectorsFromRMAT)
@@ -330,6 +425,10 @@ TEST_MAIN(
     TEST_CHECK(IdentityWeightFunction);
     TEST_CHECK(HammingWindow);
     TEST_CHECK(KaiserWindow);
+    TEST_CHECK(KaiserWindowMissingParameter);
+    TEST_CHECK(KaiserWindowUnparseableParameter);
+    TEST_CHECK(KaiserWindowMissingParameterValidate);
+    TEST_CHECK(KaiserWindowUnparseableParameterValidate);
     TEST_CHECK(FillUnitVectorsFromRMAT);
     TEST_CHECK(FillUnitVectorsFromRMCR);
     TEST_CHECK(FillUnitVectorsFromINCA);
